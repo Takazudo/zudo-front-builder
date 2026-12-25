@@ -2358,6 +2358,8 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     let text = tokio::fs::read_to_string(json_path)
         .await
         .with_context(|| format!("reading {}", json_path.display()))?;
+    // R10 (#5277): a BOM failed the parse at "line 1 column 1".
+    let text = zfb_types::text::strip_bom(&text).to_owned();
     // Parse to a raw Value first so the preset merge can run at the Value
     // layer (#1199, #1202): key *presence* is observable there, so a user
     // who explicitly sets a scalar to its type default still beats a
@@ -2369,8 +2371,10 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     // the original `text` so a TYPE/schema error keeps the line/column
     // message (`from_value` on a merged Value loses position info). Only
     // the preset path needs the Value-layer merge.
+    require_config_object(&user_value, json_path)?;
     reject_removed_top_level_keys(&user_value)
         .map_err(|e| anyhow!("{}: {e}", json_path.display()))?;
+    warn_unknown_config_keys(&user_value, json_path);
     let presets =
         take_presets(&mut user_value).map_err(|e| anyhow!("{}: {}", json_path.display(), e))?;
     let mut cfg: Config = if let Some(mut presets) = presets {
@@ -2650,6 +2654,7 @@ fn parse_loaded_config(
         config: mut value,
         resolved_plugins: resolved,
     } = loaded;
+    require_config_object(&value, ts_path)?;
 
     // Zip the TS evaluator's resolved specifiers onto the RAW top-level
     // `plugins` Value array, BEFORE the preset merge prepends preset plugins
@@ -2695,6 +2700,7 @@ fn parse_loaded_config(
     // count guard saw the original indices.
     let mut had_presets = false;
     reject_removed_top_level_keys(&value).map_err(|e| anyhow!("{}: {e}", ts_path.display()))?;
+    warn_unknown_config_keys(&value, ts_path);
     let presets = take_presets(&mut value).map_err(|e| {
         anyhow!(
             "{}: failed to parse the default export: {}",
@@ -3735,6 +3741,194 @@ pub fn prepare_css_config(
     Ok((config, warnings))
 }
 
+/// The field names serde accepts for the struct `T`, read from its derived
+/// `Deserialize` impl so the list cannot drift from the struct.
+fn struct_field_names<T: for<'de> Deserialize<'de>>() -> &'static [&'static str] {
+    struct Grab(Option<&'static [&'static str]>);
+    #[derive(Debug)]
+    struct Stop;
+    impl std::fmt::Display for Stop {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("stop")
+        }
+    }
+    impl std::error::Error for Stop {}
+    impl de::Error for Stop {
+        fn custom<M: std::fmt::Display>(_: M) -> Self {
+            Stop
+        }
+    }
+    impl<'de> Deserializer<'de> for &mut Grab {
+        type Error = Stop;
+        fn deserialize_any<V: de::Visitor<'de>>(self, _: V) -> Result<V::Value, Stop> {
+            Err(Stop)
+        }
+        fn deserialize_struct<V: de::Visitor<'de>>(
+            self,
+            _: &'static str,
+            fields: &'static [&'static str],
+            _: V,
+        ) -> Result<V::Value, Stop> {
+            self.0 = Some(fields);
+            Err(Stop)
+        }
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple
+            tuple_struct map enum identifier ignored_any
+        }
+    }
+    let mut grab = Grab(None);
+    let _ = T::deserialize(&mut grab);
+    grab.0.unwrap_or(&[])
+}
+
+/// Levenshtein distance, for "did you mean" hints.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
+
+/// The known key closest to `key`, when it is close enough to be a typo.
+fn closest_key<'a>(key: &str, known: &[&'a str]) -> Option<&'a str> {
+    let lower = key.to_ascii_lowercase();
+    known
+        .iter()
+        .map(|k| (edit_distance(&lower, &k.to_ascii_lowercase()), *k))
+        .filter(|(distance, k)| *distance <= (k.len() / 3).max(2))
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, k)| k)
+}
+
+/// R12 (#5277): the default export (or JSON file) must be an object. An
+/// array, string or number used to build with every default and exit 0.
+fn require_config_object(value: &serde_json::Value, path: &Path) -> Result<()> {
+    if value.is_object() {
+        return Ok(());
+    }
+    let found = match value {
+        serde_json::Value::Array(_) => "an array",
+        serde_json::Value::String(_) => "a string",
+        serde_json::Value::Number(_) => "a number",
+        serde_json::Value::Bool(_) => "a boolean",
+        _ => "null",
+    };
+    Err(crate::diagnostics::PlainReport {
+        headline: format!(
+            "the config in `{}` is {found}, not an object",
+            crate::diagnostics::display_path(path)
+        ),
+        notes: vec!["zfb 10.1.0 ignored it and built with every default".into()],
+        help: Some("export an object: `export default { outDir: \"dist\" }`".into()),
+    }
+    .into())
+}
+
+/// R12 / docs part 5 row 6 (#5277): warn (ZB035) about top-level and
+/// `markdown.*` keys zfb does not know. They stay warnings, not errors,
+/// until a major release, so a config that builds today keeps building.
+fn warn_unknown_config_keys(value: &serde_json::Value, path: &Path) {
+    for message in unknown_config_key_messages(value) {
+        zfb_types::build_diagnostic_sink::emit(zfb_types::build_diagnostics::BuildDiagnostic::new(
+            zfb_types::build_diagnostics::codes::UNKNOWN_CONFIG_KEY,
+            zfb_types::build_diagnostics::DiagnosticSeverity::Warning,
+            format!("{}: {message}", crate::diagnostics::display_path(path)),
+        ));
+    }
+}
+
+fn unknown_config_key_messages(value: &serde_json::Value) -> Vec<String> {
+    let mut messages = Vec::new();
+    let Some(top) = value.as_object() else {
+        return messages;
+    };
+    let mut check =
+        |prefix: &str, object: &serde_json::Map<String, serde_json::Value>, known: &[&str]| {
+            for key in object.keys() {
+                if known.contains(&key.as_str()) {
+                    continue;
+                }
+                let hint = closest_key(key, known)
+                    .map(|k| format!("; did you mean `{prefix}{k}`?"))
+                    .unwrap_or_default();
+                messages.push(format!(
+                    "unknown config key `{prefix}{key}` is ignored{hint}"
+                ));
+            }
+        };
+    // `$schema` points editors at a JSON schema; it is not a misspelling.
+    let mut top_level_keys = struct_field_names::<Config>().to_vec();
+    top_level_keys.push("$schema");
+    check("", top, &top_level_keys);
+    if let Some(markdown) = top.get("markdown").and_then(serde_json::Value::as_object) {
+        check(
+            "markdown.",
+            markdown,
+            struct_field_names::<MarkdownConfig>(),
+        );
+    }
+    messages
+}
+
+/// R12 (#5277): a snapshot collection whose folder is missing is empty.
+/// Only `zfb check` said so in zfb 10.1.0; every command that loads the
+/// config now warns (ZB036). Runtime collections are read on request and
+/// may be created later.
+fn warn_missing_collection_dirs(cfg: &Config, dir: &Path) {
+    for c in &cfg.collections {
+        if c.lifetime == CollectionLifetime::Runtime {
+            continue;
+        }
+        let path = dir.join(&c.path);
+        if path.exists() {
+            continue;
+        }
+        zfb_types::build_diagnostic_sink::emit(zfb_types::build_diagnostics::BuildDiagnostic::new(
+            zfb_types::build_diagnostics::codes::MISSING_COLLECTION_DIR,
+            zfb_types::build_diagnostics::DiagnosticSeverity::Warning,
+            format!(
+                "collection {:?}: folder `{}` does not exist, so the collection is empty; \
+                     create it or fix `path`",
+                c.name,
+                crate::diagnostics::display_path(&path)
+            ),
+        ));
+    }
+}
+
+/// R17 (#5277): why the path part of `base` cannot be used, if it cannot.
+/// `.` / `..` segments would escape the output folder when public files are
+/// copied under `base`; `?`, `#` and `\\` cannot be part of a folder or URL path.
+fn base_path_problem(base: &str) -> Option<&'static str> {
+    let path = ["https://", "http://"]
+        .iter()
+        .find_map(|scheme| base.strip_prefix(scheme))
+        .map_or(base, |rest| rest.find('/').map_or("", |at| &rest[at..]));
+    if path.contains(['?', '#']) {
+        return Some("contains `?` or `#`, which cannot be part of a path");
+    }
+    if path.contains('\\') {
+        return Some("contains `\\`; use `/` between segments");
+    }
+    if path
+        .split('/')
+        .any(|segment| segment == "." || segment == "..")
+    {
+        return Some("contains a `.` or `..` segment");
+    }
+    None
+}
+
 fn validate(cfg: &Config, dir: &Path) -> Result<()> {
     if let Some(WindSetting::Enabled(wind)) = &cfg.wind {
         validate_wind_config(wind)?;
@@ -3769,6 +3963,7 @@ fn validate(cfg: &Config, dir: &Path) -> Result<()> {
                 .with_context(|| format!("collection {:?}", c.name))?;
         }
     }
+    warn_missing_collection_dirs(cfg, dir);
     for warning in validate_css_config(cfg, dir)? {
         crate::output::warn(warning);
     }
@@ -3792,6 +3987,21 @@ fn validate(cfg: &Config, dir: &Path) -> Result<()> {
                 "base {:?} must start with `/` (e.g. \"/pj/zudo-doc/\") or be an absolute URL",
                 b
             );
+        }
+        if let Some(reason) = base_path_problem(trimmed) {
+            return Err(crate::diagnostics::PlainReport {
+                headline: format!("base {b:?} {reason}"),
+                notes: vec![
+                    "`base` becomes folders inside the output folder and the start of every URL"
+                        .into(),
+                    "zfb 10.1.0 accepted it and could write files outside the output folder".into(),
+                ],
+                help: Some(
+                    "use plain path segments, such as \"/docs/\" or \"https://example.com/docs/\""
+                        .into(),
+                ),
+            }
+            .into());
         }
     }
     if let Some(bundle) = &cfg.bundle {
@@ -3957,6 +4167,92 @@ fn ensure_path_in_root(path: &Path, dir: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn known_keys_come_from_the_structs() {
+        let top = struct_field_names::<Config>();
+        for key in [
+            "outDir",
+            "publicDir",
+            "base",
+            "trailingSlash",
+            "markdown",
+            "presets",
+        ] {
+            assert!(top.contains(&key), "{key} in {top:?}");
+        }
+        assert!(struct_field_names::<MarkdownConfig>().contains(&"hardBreaks"));
+    }
+
+    #[test]
+    fn unknown_keys_are_named_with_the_closest_known_key() {
+        let messages = unknown_config_key_messages(&serde_json::json!({
+            "outDirr": "zz",
+            "trailingSlashh": true,
+            "markdown": { "hardBreak": true, "gfm": true },
+            "zzzqqq": 1,
+        }));
+        assert_eq!(
+            messages,
+            [
+                "unknown config key `outDirr` is ignored; did you mean `outDir`?",
+                "unknown config key `trailingSlashh` is ignored; did you mean `trailingSlash`?",
+                "unknown config key `zzzqqq` is ignored",
+                "unknown config key `markdown.hardBreak` is ignored; did you mean `markdown.hardBreaks`?",
+            ]
+        );
+        assert!(unknown_config_key_messages(&serde_json::json!({"outDir": "dist"})).is_empty());
+        assert!(unknown_config_key_messages(&serde_json::json!({
+            "$schema": "./node_modules/@takazudo/zfb/schema.json",
+            "outDir": "dist"
+        }))
+        .is_empty());
+        assert_eq!(
+            unknown_config_key_messages(&serde_json::json!({"markdown": {"$schema": "x"}})).len(),
+            1,
+            "only the top level takes `$schema`"
+        );
+    }
+
+    #[test]
+    fn a_config_that_is_not_an_object_is_refused() {
+        for value in [
+            serde_json::json!([]),
+            serde_json::json!("x"),
+            serde_json::json!(1),
+        ] {
+            let error = require_config_object(&value, Path::new("zfb.config.json")).unwrap_err();
+            let report = crate::diagnostics::plain_report(&error).expect("plain report");
+            assert!(
+                report.headline.contains("not an object"),
+                "{}",
+                report.headline
+            );
+        }
+        assert!(require_config_object(&serde_json::json!({}), Path::new("c.json")).is_ok());
+    }
+
+    #[test]
+    fn base_with_dot_segments_query_or_backslash_is_refused() {
+        for bad in [
+            "/../../",
+            "/a/./b/",
+            "/a?b#c/",
+            "/a\\b/",
+            "https://cdn.example.com/../x/",
+        ] {
+            assert!(base_path_problem(bad).is_some(), "{bad}");
+        }
+        for good in [
+            "/",
+            "/pj/zudo-doc/",
+            "https://cdn.example.com/",
+            "https://cdn.example.com",
+            "/a..b/",
+        ] {
+            assert_eq!(base_path_problem(good), None, "{good}");
+        }
+    }
 
     /// Drive the Value-layer preset merge exactly as the load paths do:
     /// build `preset_defaults` from the declared presets, merge the user
@@ -10318,30 +10614,19 @@ export default {
     /// until a T3 slim-test lane exists. Run it locally with
     /// `cargo test --no-default-features -p zfb`.
     ///
-    /// Self-skips (returns) only when no runnable `node` is on PATH (this is the first
-    /// *positive* slim test that actually spawns node, so it guards on node availability
-    /// rather than hard-fail on a node-less host). Bundling goes through the compiler
+    /// Needs a runnable `node` on PATH: `zfb_test_utils::require_node` skips it locally
+    /// without one and fails it in CI. Bundling goes through the compiler
     /// worker hosted by the `zfb` binary beside the test executable.
     #[cfg(not(feature = "direct-v8"))]
     #[tokio::test]
     async fn e2e_capture_chain_define_preset_source_package_survives_bundling_slim() {
         use std::fs;
 
-        // Skip guard — node availability: the slim path spawns `node` to evaluate the
-        // bundled config. Probe it (status check, null stdio — catches "spawned but
-        // unusable", avoids captured noise) and skip rather than fail when node is not on
-        // PATH. No race: if node vanishes between probe and load, the test just fails,
-        // which is acceptable.
-        fn host_node_available() -> bool {
-            std::process::Command::new("node")
-                .arg("--version")
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false)
-        }
-        if !host_node_available() {
+        // The slim path spawns `node` to evaluate the bundled config; a host
+        // without it skips locally and fails in CI (`require_node`).
+        if !zfb_test_utils::require_node(
+            "e2e_capture_chain_define_preset_source_package_survives_bundling_slim",
+        ) {
             return;
         }
 

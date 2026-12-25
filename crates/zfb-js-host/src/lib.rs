@@ -6,6 +6,8 @@ pub mod crypto;
 pub mod dispatch;
 pub mod dispatch_mode;
 #[cfg(feature = "services")]
+pub mod dispatch_watchdog;
+#[cfg(feature = "services")]
 pub mod fetch;
 #[cfg(feature = "services")]
 pub mod limits;

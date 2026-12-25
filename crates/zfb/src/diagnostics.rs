@@ -249,6 +249,65 @@ pub fn from_paths_error(
     Diagnostic::with_source(file, line, col, message, source)
 }
 
+/// R6: the build stops when a dynamic route's `paths()` ran and failed
+/// (threw, rejected, returned a non-array, or is not a function), instead
+/// of warning and publishing the site without the route's pages. The frame
+/// points at the first route's `paths` export; further routes are notes.
+pub fn from_failed_runtime_paths(
+    project_root: &Path,
+    routes: &[crate::render_pipeline::DeferredDynamicRoute],
+) -> Option<Diagnostic> {
+    let (first, rest) = routes.split_first()?;
+    let abs = project_root.join(&first.source_path);
+    let source = std::fs::read_to_string(&abs).ok();
+    let (line, col) = source
+        .as_deref()
+        .and_then(|src| locate_export_ident(src, "paths"))
+        .unwrap_or((1, 1));
+    let mut diag = Diagnostic::new(
+        display_path(&abs),
+        line,
+        col,
+        format!(
+            "route `{}` has no pages: {}",
+            first.template,
+            runtime_paths_reason(&first.reason, &first.template)
+        ),
+    );
+    diag.source = source;
+    for route in rest {
+        diag.notes.push(format!(
+            "route `{}` ({}) also has no pages: {}",
+            route.template,
+            display_path(&project_root.join(&route.source_path)),
+            runtime_paths_reason(&route.reason, &route.template)
+        ));
+    }
+    diag.notes.push(
+        "zfb build stops instead of publishing the site without these pages \
+         (zfb 10.1.0 only warned with ZB023 and exited 0)"
+            .to_string(),
+    );
+    diag.help = Some(
+        "fix the failing data source, or return `[]` from paths() to publish no pages for \
+         the route"
+            .to_string(),
+    );
+    Some(diag)
+}
+
+/// The runtime's reply without its transport prefix and the repeated route.
+fn runtime_paths_reason(reason: &str, template: &str) -> String {
+    let tail = reason
+        .split_once("[zfb-runtime] /__paths__: ")
+        .map_or(reason, |(_, tail)| tail);
+    let tail = tail.replace(&format!(" for \"{template}\""), "");
+    match tail.strip_prefix("page module ") {
+        Some(rest) => format!("the page {rest}"),
+        None => tail,
+    }
+}
+
 /// Build a [`Diagnostic`] for a `paths()` static-extraction parse failure.
 pub fn from_paths_extract_error(
     path: &Path,
@@ -335,6 +394,16 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
             cause.downcast_ref::<zfb_content::pipeline::PipelineError>()
         {
             if let Some(diag) = from_markdown_parse_message(text) {
+                return Some(diag);
+            }
+        }
+        if let Some(md_page) = cause.downcast_ref::<zfb_build::bundler::MdPageFrontmatterError>() {
+            if let Some(mut diag) = frontmatter_diagnostic_from_disk(&md_page.path) {
+                diag.help = Some(
+                    "fix the YAML between the `---` lines; if the page starts with a horizontal \
+                     rule, write it as `***` instead of `---`"
+                        .to_string(),
+                );
                 return Some(diag);
             }
         }
@@ -725,6 +794,41 @@ fn plugin_diagnostic(err: &zfb_build::plugin_runner::PluginError) -> Option<Diag
     Some(diag)
 }
 
+/// A failure that has no source location but still says what went wrong,
+/// why, and how to fix it: printed as a headline, `= note` lines and a
+/// final `= help:` line, the same way as a plugin failure without a frame.
+#[derive(Debug, Clone)]
+pub struct PlainReport {
+    pub headline: String,
+    pub notes: Vec<String>,
+    pub help: Option<String>,
+}
+
+impl std::fmt::Display for PlainReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.headline)
+    }
+}
+
+impl std::error::Error for PlainReport {}
+
+/// The unframed report for `err`: a [`PlainReport`] in its chain, or a
+/// plugin failure without a full location.
+pub fn plain_report(err: &anyhow::Error) -> Option<PlainReport> {
+    if let Some(report) = err
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<PlainReport>())
+    {
+        return Some(report.clone());
+    }
+    let (headline, notes) = plain_plugin_report(err)?;
+    Some(PlainReport {
+        headline,
+        notes,
+        help: None,
+    })
+}
+
 /// The output for a plugin failure without a full location, which has no
 /// frame: the headline (prefixed with the partial location of a user
 /// error) and the same notes as the framed form.
@@ -926,6 +1030,27 @@ mod tests {
         assert!(out.contains(" --> posts/oops.md:1:1\n"), "got:\n{out}");
     }
 
+    /// #5280: a broken `pages/*.md` frontmatter is framed like a broken
+    /// collection entry, and says how to keep a leading horizontal rule.
+    #[test]
+    fn a_md_page_frontmatter_error_is_framed_with_the_rule_hint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("bad.md");
+        std::fs::write(&path, "---\ntitle: [unclosed\n---\n\n# Bad\n").unwrap();
+        let err = anyhow::Error::new(zfb_build::bundler::MdPageFrontmatterError {
+            path: path.clone(),
+            message: "boom".into(),
+        })
+        .context("bundler step failed");
+        let diag = diagnostic_for(&err).expect("framed");
+        let _color_lock = crate::output::color_override_lock::lock();
+        owo_colors::set_override(false);
+        let out = strip_ansi(&render_framed(&diag));
+        assert!(out.contains("bad.md:"), "got:\n{out}");
+        assert!(out.contains("title: [unclosed"), "got:\n{out}");
+        assert!(out.contains("write it as `***`"), "got:\n{out}");
+    }
+
     #[test]
     fn tsx_frontmatter_missing_export_locates_at_top_of_file() {
         let _color_lock = crate::output::color_override_lock::lock();
@@ -1065,6 +1190,60 @@ mod tests {
                 "reported by plugin `demo` in hook `setup`".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn failed_runtime_paths_frame_the_paths_export_and_name_every_route() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        std::fs::write(
+            root.join("pages/[slug].tsx"),
+            "// data\nexport async function paths() {\n  throw new Error(\"CMS down\");\n}\n",
+        )
+        .unwrap();
+        let route = |file: &str, template: &str, reason: &str| {
+            crate::render_pipeline::DeferredDynamicRoute {
+                source_path: root.join(file),
+                template: template.into(),
+                segments: Vec::new(),
+                output_extension: None,
+                reason: reason.into(),
+            }
+        };
+        let diag = from_failed_runtime_paths(
+            root,
+            &[
+                route(
+                    "pages/[slug].tsx",
+                    "/:slug",
+                    "worker returned 500 for /__paths__//:slug: [zfb-runtime] /__paths__: \
+                     paths() threw for \"/:slug\": CMS down",
+                ),
+                route(
+                    "pages/t/[tag].tsx",
+                    "/t/:tag",
+                    "worker returned 404 for /__paths__//t/:tag: [zfb-runtime] /__paths__: \
+                     page module for \"/t/:tag\" exports `paths` as an array; it must be a \
+                     function that returns the entries",
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(diag.line, 2);
+        assert_eq!(
+            diag.message,
+            "route `/:slug` has no pages: paths() threw: CMS down"
+        );
+        assert!(diag.source.is_some());
+        assert!(
+            diag.notes[0].contains("route `/t/:tag`")
+                && diag.notes[0].contains("the page exports `paths` as an array"),
+            "{:?}",
+            diag.notes
+        );
+        assert!(diag.help.as_deref().unwrap().contains("return `[]`"));
+        assert!(from_failed_runtime_paths(root, &[]).is_none());
     }
 
     #[test]

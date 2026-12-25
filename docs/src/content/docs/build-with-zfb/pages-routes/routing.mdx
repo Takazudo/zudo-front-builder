@@ -15,6 +15,7 @@ The router's contract with a page file has three parts, each covered below:
 
 - **File → route.** The file's path under `pages/` decides its URL pattern; see [File-to-route mapping](#file-to-route-mapping).
 - **Page props and context.** The page's default export is called as `default(props, ctx)`. The props object holds `params` for a dynamic route, plus the props that `paths()` or `getStaticProps()` returned. The page context `ctx` carries the incoming `request`, the matched `params` and the content view. See [Reading the incoming request](../deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
+- **A prerendered page must return something.** When the default export returns `null` or `undefined`, `zfb build` fails and `zfb dev` answers 500, naming the route. Return `""` for a file that should be empty. Components inside the page may still return `null`, and request-time routes (`prerender = false`) are unchanged. zfb 10.1.0 wrote an empty file and exited 0.
 - **`paths()`.** A dynamic or catchall route that renders at build time lists its concrete URLs; see [The `paths()` export](#the-paths-export).
 
 Two browser-side mechanisms are easy to confuse with it:

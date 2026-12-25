@@ -22,7 +22,10 @@ impl NativeHost {
         name: &str,
         source: &str,
     ) -> Result<ModuleHandle, NativeError> {
-        let specifier = self.load_worker_module(name, source, true).await?;
+        // R2: top-level code of the page bundle runs here, not in a dispatch.
+        self.watch_start()?;
+        let loaded = self.load_worker_module(name, source, true).await;
+        let specifier = self.watch_end(loaded)?;
         self.check_worker_shape(&specifier, name, true)?;
         self.last_install_error = None;
         Ok(ModuleHandle { specifier })
@@ -32,7 +35,9 @@ impl NativeHost {
         name: &str,
         source: &str,
     ) -> Result<ModuleHandle, NativeError> {
-        let specifier = self.load_worker_module(name, source, true).await?;
+        self.watch_start()?;
+        let loaded = self.load_worker_module(name, source, true).await;
+        let specifier = self.watch_end(loaded)?;
         match self.check_worker_shape(&specifier, name, true) {
             Ok(()) => self.last_install_error = None,
             Err(error) => self.last_install_error = Some(error.to_string()),
@@ -130,6 +135,55 @@ impl NativeHost {
     }
 
     pub async fn dispatch_fetch(
+        &mut self,
+        request: HttpRequestLike,
+    ) -> Result<HttpResponseLike, NativeError> {
+        // R2: an endless loop or a promise that never settles is stopped
+        // once the watchdog's budget passes without progress.
+        self.watch_start()?;
+        self.heap_guard.set_current_request(Some(&request.url));
+        let result = self.dispatch_fetch_unguarded(request).await;
+        let result = self.watch_end(result);
+        self.heap_guard.set_current_request(None);
+        result
+    }
+
+    /// Arm the watchdog; fails when it fired before anything ran.
+    fn watch_start(&mut self) -> Result<(), NativeError> {
+        if self.heap_guard.exhausted() {
+            return Err(self.heap_guard.error(false));
+        }
+        self.watchdog.arm();
+        if self.watchdog.fired() {
+            return self.watch_end(Ok(()));
+        }
+        Ok(())
+    }
+
+    /// Disarm the watchdog; a fired one replaces `result` with its error and
+    /// leaves the isolate usable for the next call.
+    fn watch_end<T>(&mut self, result: Result<T, NativeError>) -> Result<T, NativeError> {
+        let fired = self.watchdog.disarm();
+        if self.heap_guard.exhausted() {
+            // #5280: the heap filled during this call; the host stays stopped.
+            self.isolate.cancel_terminate_execution();
+            return Err(self.heap_guard.error(true));
+        }
+        if fired {
+            self.isolate.cancel_terminate_execution();
+            return Err(self.watchdog_error());
+        }
+        result
+    }
+
+    pub(super) fn watchdog_error(&self) -> NativeError {
+        match self.watchdog.budget() {
+            Some(budget) if !self.watchdog.stopped_by_shutdown() => NativeError::TimedOut(budget),
+            _ => NativeError::Evaluation("stopped because zfb is shutting down".into()),
+        }
+    }
+
+    async fn dispatch_fetch_unguarded(
         &mut self,
         request: HttpRequestLike,
     ) -> Result<HttpResponseLike, NativeError> {

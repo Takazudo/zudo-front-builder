@@ -110,6 +110,12 @@ To restore the pre-lazy behavior and re-render every affected route eagerly on e
 
 When a page fails to render, the dev server answers that request with HTTP 500 and an error page showing the same text as the terminal, with paths relative to the project. The page reloads after you fix the error and save, and then answers 200 again. A URL that matches no page still answers 404. zfb 10.1.0 and earlier answered a failed render with 404 ("page not in cache") or kept serving the last good page, and showed the error only in the terminal. `zfb preview` and production output are unchanged.
 
+A page under `pages/` whose Markdown or MDX does not compile, such as a half-written `.md` file with no closing `---`, answers with its error in the same way, and the terminal shows the error when the page is saved. The other pages keep serving, also when `zfb dev` starts with the broken page. `zfb build` stops on the error. zfb 10.1.0 served every route as 404 until the next edit when an `.mdx` page did not compile.
+
+### Watched folders
+
+The dev server keeps watching `pages/`, each collection folder and every path in [`extraWatchPaths`](./define-config.mdx#watching-paths-outside-the-project-root) even when the folder is replaced: deleted and created again, or renamed away and back. A folder that does not exist when the server starts is watched once it appears, and its files are picked up then. An edit to the target of a symbolic link that dev follows reaches the server under the link's path. zfb 10.1.0 stopped seeing changes in a replaced folder, never noticed a folder created after startup, and ignored edits at a link target, until the server was restarted.
+
 ### Environment variables
 
 | Variable | Values | Description |
@@ -145,8 +151,10 @@ Build the project for production. Emits static HTML (and, when an adapter is con
 
 The build empties the output directory before it writes, so a build that exits non-zero can leave a partial output directory: pages written before the failure are there, the rest are missing. Do not deploy after a non-zero exit. A configuration error stops the build before anything is removed.
 
+The default `dist` is emptied without a check. Any other output directory is emptied only when it is empty, holds nothing but hidden files such as `.gitkeep`, or zfb has a record of building into it; otherwise the build stops before it removes anything and names the directory. zfb keeps that record in `.zfb-build/outdir-records/`, outside the output, and counts a `__zfb/routes.json` left by an older zfb as one too. If everything in the directory may be deleted, run the build once with `--empty-outdir`; later builds into it need no flag. The same rule applies to a Cloudflare adapter build, which replaces its output directory when it publishes. zfb 10.1.0 and earlier emptied any output directory without this check.
+
 ```sh
-zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
+zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
@@ -159,7 +167,8 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. |
+| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. A directory other than `dist` that holds files zfb did not write stops the build; see above. |
+| `--empty-outdir` | boolean flag | off | Allow emptying an output directory that holds files zfb has no record of writing. Without it the build stops instead. The default `dist` is always emptied. Not in zfb 10.1.0. |
 | `--minify-html` | boolean flag | config/default | Enable production HTML minification for this build. Overrides `minifyHtml: false` or an omitted config value. |
 | `--no-minify-html` | boolean flag | config/default | Disable production HTML minification for this build. Overrides `minifyHtml: true` from config or presets. |
 | `--strict-broken` | boolean flag | config/default | Fail this build (non-zero exit) when markdown link validation finds a broken link. Overrides `strictBrokenLinks: false` or an omitted config value. On a project with no `linkValidation` config at all, it force-enables link validation with its defaults rather than doing nothing. |
@@ -268,7 +277,7 @@ Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, a
 | ZB020 | Empty route set |
 | ZB021 | Raw adapter stderr |
 | ZB022 | Invalid asset output path |
-| ZB023 | Deferred dynamic route |
+| ZB023 | Deferred dynamic route (no longer emitted after zfb 10.1.0: a failed `paths()` stops the build) |
 | ZB024 | Content snapshot fallback |
 | ZB025 | Render artifact failure |
 | ZB026 | Opt-in snapshot probe failure |
@@ -276,10 +285,15 @@ Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, a
 | ZB028 | Dev Island rebundle warning |
 | ZB029 | Dev client script cleanup |
 | ZB030 | Dev client script name collision |
-| ZB031 | Markdown frontmatter fallback |
+| ZB031 | Markdown frontmatter fallback (no longer emitted: a broken `.md` page frontmatter fails the build) |
 | ZB032 | File under `pages/` skipped |
 | ZB033 | Build failure |
 | ZB034 | Misspelled plugin hook name |
+| ZB035 | Unknown config key |
+| ZB036 | Missing collection folder |
+| ZB037 | Unreadable `tsconfig.json` |
+| ZB038 | Symbolic link skipped |
+| ZB039 | Markdown image next to the page is not copied |
 
 ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON. ZW017 (a class has more than one valid interpretation, and Wind emits all of them) and ZW018 (more than one token fits, and Wind uses one) do appear; their records also carry `candidate`, the class, and `collision`, which describes the applied and ignored interpretations and a suggested rename. See [Wind diagnostics](../zudo-wind/diagnostics-and-tools.mdx).
 
@@ -508,7 +522,7 @@ zfb check --skip-tsc
 
 ## Scratch dirs
 
-By default, every command writes its generated artifacts to fixed locations in the project: the bundle and dev files under `<root>/.zfb-build/`, and the dev server's dependency graph at `<root>/.zfb/graph.bin`. Two commands running at the same time in one checkout therefore share those files. A `zfb build` can overwrite the bundle a running `zfb dev` is serving, and two dev servers overwrite each other's bundle and persisted dependency graph. `--scratch-dir <PATH>` gives one invocation its own directory for these artifacts, so concurrent commands stay apart. Give **each** concurrent command its own scratch dir.
+By default, every command writes its generated artifacts to fixed locations in the project: the bundle and dev files under `<root>/.zfb-build/`, and the dev server's dependency graph at `<root>/.zfb/graph.bin`. Two commands running at the same time in one checkout therefore share those files. A `zfb build` can overwrite the bundle a running `zfb dev` is serving, and two dev servers overwrite each other's bundle and persisted dependency graph. `--scratch-dir <PATH>` gives one invocation its own directory for these artifacts, so concurrent commands stay apart. Give **each** concurrent command its own scratch dir. Two `zfb build` runs without a scratch dir do not run at once: the second waits for the first and says so. A build that a plugin of the running build starts for the same project (from `preBuild` or `postBuild`) does not wait. zfb 10.1.0 ran both, and each could publish the other's bundle.
 
 ```sh
 # Two dev servers and a build in one checkout, each with its own scratch dir
@@ -538,7 +552,7 @@ Each of these locations is a hard error. The message names the rule tag and the 
 | Tag | Rejected location |
 |---|---|
 | `R1` | The project root itself, or any ancestor of it. |
-| `R2` | An in-project path that is not strictly under `.zfb-build/`, including `.zfb-build` itself. Also any path below `.zfb-build/` with a component named `dev-pages`, `dev-assets`, `watcher-liveness-probe`, or `plugins`, because those are the default layout's own directories. |
+| `R2` | An in-project path that is not strictly under `.zfb-build/`, including `.zfb-build` itself. Also any path below `.zfb-build/` with a component named `dev-pages`, `dev-assets`, `watcher-liveness-probe`, `plugins`, or `outdir-records`, because those are the default layout's own directories. |
 | `R3` | A path that overlaps the command's output directory (`--outdir`, else config `outDir`) in either direction: inside it, or containing it. |
 | `R4` | A path that overlaps `publicDir` in either direction. |
 | `R5` | A path that overlaps an authored watch root in either direction. Watch roots are the default roots (`pages`, `content`, `components`, `layouts`, `styles`, `data`, `src`, and the `zfb.config.*` files), content collection directories, and `extraWatchPaths`. |
@@ -653,6 +667,7 @@ The following environment variables are not specific to one subcommand. The dev-
 | `ZFB_DEBUG_SNAPSHOT` | unset | Set to `1` or `true` to log the content snapshot's entry count and serialized byte size to stderr during `zfb build`, for monitoring V8 memory pressure on large sites. See [Incremental Rebuild](../architecture/incremental-rebuild.mdx). |
 | `ZFB_BUILD_TIMING` | unset | Set to `1` or `true` to print how long each phase of `zfb build` took, to stderr. |
 | `ZFB_SSR_FETCH_TIMEOUT_MS` | `30000` | Time limit, in milliseconds, for each `fetch()` that page code makes while rendering, in `zfb build` and request-time routes in `zfb dev`. A value that is not a positive integer is ignored with a warning. |
+| `ZFB_RENDER_TIMEOUT_SECS` | `60` | Seconds a page render or a `paths()` call may run without progress before zfb stops it and the build fails, naming the route. Each finished `fetch()` or module import counts as progress, so slow data sources that keep answering are not stopped; JavaScript that computes for this long without awaiting anything is. A `setTimeout` chain counts as computing, because timers in the build run on the next microtask without a delay. `0` turns the limit off; any other value that is not a whole number of seconds is ignored with a warning. A promise that nothing can settle any more fails at once instead of waiting. After Ctrl-C, `zfb dev` gives each render at most 3 seconds without progress, even with the limit off, so a stuck page cannot hold the shutdown. zfb 10.1.0 had no such limit: such a page or `paths()` held `zfb build` forever. |
 | `ZFB_EMBEDDED_NODE_MODULES_CACHE` | unset | Set to `1` or `true` to keep the zfb packages that the binary unpacks for a project without them in `node_modules` (for example a node-free project) in a shared cache, instead of unpacking them again on every run. |
 | `ZFB_DEBUG_CONFIG` | unset | Set to any non-empty value to print the whole evaluated configuration when a config field fails to parse. By default only the failing field's value is shown. |
 | `ZFB_SCRATCH_DIR` | unset | Scratch dir for `zfb dev`, `zfb build`, `zfb check`, and `zfb preview` when `--scratch-dir` is not passed. An empty or whitespace-only value counts as unset. See [Scratch dirs](#scratch-dirs). |

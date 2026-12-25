@@ -379,6 +379,12 @@ pub struct BuildArgs {
     #[arg(long)]
     pub outdir: Option<PathBuf>,
 
+    /// Allow emptying an output folder that holds files zfb has no record of
+    /// writing. Without it, `zfb build` stops instead of deleting them. The
+    /// default `dist` is always emptied.
+    #[arg(long = "empty-outdir", action = ArgAction::SetTrue)]
+    pub empty_outdir: bool,
+
     /// Enable production HTML minification for this build.
     #[arg(
         long = "minify-html",

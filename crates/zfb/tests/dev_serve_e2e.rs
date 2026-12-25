@@ -2082,3 +2082,211 @@ async fn dev_e2e_atomic_save_keeps_content_fast_path() {
         ),
     }
 }
+
+// ---------------------------------------------------------------------------
+// R4 (#5279): folders that are replaced or appear after `zfb dev` started.
+// zfb 10.1.0 watched each source folder once: after `pages/` was removed and
+// recreated (a `git switch`), an edit was never seen and the old page stayed;
+// a collection folder created after start was never watched. Each test edits
+// once and polls the served page.
+// ---------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_recreated_pages_folder_is_watched_again() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        write_marker_page(&root.join("pages/r4.tsx"), "R4-FIRST-MARKER", false);
+        write_marker_page(&root.join("pages/r4-gone.tsx"), "R4-GONE-MARKER", false);
+    });
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return;
+        };
+        let url = format!("{base}/r4");
+        poll_until_contains(
+            &client,
+            &url,
+            "R4-FIRST-MARKER",
+            SCENARIO_DEADLINE,
+            "boot",
+            &session,
+        )
+        .await;
+        let gone_url = format!("{base}/r4-gone");
+        poll_until_contains(
+            &client,
+            &gone_url,
+            "R4-GONE-MARKER",
+            SCENARIO_DEADLINE,
+            "boot (page the switch removes)",
+            &session,
+        )
+        .await;
+
+        // Replace pages/ with a folder that lacks one page, as a branch
+        // switch does, then edit one page once. Renaming the folder sends no
+        // per-file removal, so the missing page must still go away.
+        let pages = session.root.join("pages");
+        let away = session.root.join("pages-before-switch");
+        fs::rename(&pages, &away).expect("move pages away");
+        copy_dir(&away, &pages).expect("recreate pages");
+        fs::remove_file(pages.join("r4-gone.tsx")).expect("drop one page from the new pages/");
+        write_marker_page(&pages.join("r4.tsx"), "R4-SECOND-MARKER", false);
+
+        poll_until_contains(
+            &client,
+            &url,
+            "R4-SECOND-MARKER",
+            SCENARIO_DEADLINE,
+            "edit after pages/ was recreated",
+            &session,
+        )
+        .await;
+        poll_until_status(
+            &client,
+            &gone_url,
+            404,
+            SCENARIO_DEADLINE,
+            "page missing from the recreated pages/",
+            &session,
+        )
+        .await;
+    };
+    if tokio::time::timeout(OVERALL_DEADLINE_SHORT, body)
+        .await
+        .is_err()
+    {
+        panic!(
+            "[watchdog] recreated pages/ test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_collection_folder_created_after_start_is_watched() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    // A second collection whose folder does not exist yet; the fixture's
+    // own `content/posts` stays for the watcher handshake.
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        fs::write(
+            root.join("zfb.config.json"),
+            r#"{"collections":[{"name":"posts","path":"content/posts"},{"name":"notes","path":"notes/all"}]}"#,
+        )
+        .expect("write config");
+        fs::write(
+            root.join("pages/notes-list.tsx"),
+            "import type { StaticPropsContext } from \"@takazudo/zfb/content\";\n\
+             export async function getStaticProps({ content }: StaticPropsContext) {\n\
+             \x20 const notes = await content.list<\"notes\", { title: string }>(\"notes\");\n\
+             \x20 return { props: { titles: notes.map((n) => n.data.title) } };\n\
+             }\n\
+             export default function Page({ titles }: { titles: string[] }) {\n\
+             \x20 return <html><body><ul>{titles.map((t) => <li>{t}</li>)}</ul></body></html>;\n\
+             }\n",
+        )
+        .expect("write notes list page");
+    });
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return;
+        };
+        let notes = session.root.join("notes/all");
+        fs::create_dir_all(&notes).expect("create notes/all");
+        fs::write(
+            notes.join("late.md"),
+            "---\ntitle: R4 Late Note Marker\n---\n\nbody\n",
+        )
+        .expect("write late note");
+
+        poll_until_contains(
+            &client,
+            &format!("{base}/notes-list"),
+            "R4 Late Note Marker",
+            SCENARIO_DEADLINE,
+            "entry in a collection folder created after start",
+            &session,
+        )
+        .await;
+    };
+    if tokio::time::timeout(OVERALL_DEADLINE_SHORT, body)
+        .await
+        .is_err()
+    {
+        panic!(
+            "[watchdog] late collection folder test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        );
+    }
+}
+
+/// #5279: a symlinked entry is followed since rob-3 (zfb 10.1.0 skipped
+/// it); an edit to the link's target outside the watched folders must
+/// reach the page.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_edit_to_a_symlink_target_is_served() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        fs::create_dir_all(root.join("drafts")).expect("create drafts/");
+        fs::write(
+            root.join("drafts/linked.md"),
+            "---\ntitle: R4 Link First Marker\n---\n\nbody\n",
+        )
+        .expect("write link target");
+        std::os::unix::fs::symlink(
+            "../../drafts/linked.md",
+            root.join("content/posts/linked.md"),
+        )
+        .expect("create symlinked entry");
+    });
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return;
+        };
+        let url = format!("{base}/");
+        poll_until_contains(
+            &client,
+            &url,
+            "R4 Link First Marker",
+            SCENARIO_DEADLINE,
+            "boot",
+            &session,
+        )
+        .await;
+        fs::write(
+            session.root.join("drafts/linked.md"),
+            "---\ntitle: R4 Link Second Marker\n---\n\nbody\n",
+        )
+        .expect("edit link target");
+        poll_until_contains(
+            &client,
+            &url,
+            "R4 Link Second Marker",
+            SCENARIO_DEADLINE,
+            "edit to the link target",
+            &session,
+        )
+        .await;
+    };
+    if tokio::time::timeout(OVERALL_DEADLINE_SHORT, body)
+        .await
+        .is_err()
+    {
+        panic!(
+            "[watchdog] symlink target test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        );
+    }
+}

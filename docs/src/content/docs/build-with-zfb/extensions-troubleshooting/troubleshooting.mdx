@@ -356,6 +356,22 @@ package-specific tooling. See
 
 **Fix:** expose the out-of-root target as a package import instead of a relative one — add a wildcard `exports` entry to the target package's `package.json` (e.g. `"./src/*": "./src/*"`) and import it by package specifier (e.g. `@scope/pkg/src/button.tsx`). `node_modules` (including `file:`/workspace-linked packages) IS included in the shadow copy, so package-specifier imports resolve normally. Full details: [`defineConfig`: Watching paths outside the project root](../../api/define-config.mdx#watching-paths-outside-the-project-root).
 
+## A relative import of a file in the project root "Could not resolve"
+
+**Symptom:** `import { siteName } from "../site-data"` in `pages/` fails with `Could not resolve "../site-data"`, although `site-data.ts` sits in the project root.
+
+**Cause:** the shadow copy holds the project's folders, not the files directly in its root. The zfb note under the error names the file. zfb 10.1.0 printed the bare error without that note.
+
+**Fix:** move the file into a folder such as `src/` and import it from there, or import it through a tsconfig `paths` alias: `"paths": { "~/*": ["./*"] }` and `import { siteName } from "~/site-data"`.
+
+## A render "ran out of JavaScript memory"
+
+**Symptom:** `zfb build` fails with `rendering /page (route ...): ran out of JavaScript memory (heap limit N MB) and was stopped`, and pages rendered after it fail with `not rendered: the JavaScript host stopped after ... ran out of memory`.
+
+**Cause:** the page or its `paths()` builds more data than the JavaScript heap holds, usually in a loop or a recursion that never ends. zfb stops that render and does not reuse the JavaScript host whose heap filled up. `zfb dev` starts a fresh host on the next rebuild. zfb 10.1.0 crashed with `Fatal JavaScript out of memory` and did not name the page.
+
+**Fix:** fix the page named in the first error. If one render can fill the heap before zfb notices, the process can still crash.
+
 ## An embedded `zfb-server` says a `.ts` config needs a compiler worker
 
 **Symptom:** a Rust host embedding `zfb-server` (see [Embed as library](../deployment/embed-as-library.mdx)) fails in `build()` with `` … is a `.ts` config, which needs a compiler worker `` when `config_path` points at a `zfb.config.ts` file.

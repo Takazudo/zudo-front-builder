@@ -337,6 +337,16 @@ async fn run_inner(
 
     let selected_outdir = resolve_outdir_arg(args.outdir.clone(), &config.out_dir);
     let outdir = resolve_outdir(&project_root, &selected_outdir);
+    // R1: decide before any work whether the output folder may be emptied;
+    // the source-overlap refusals come first because they say more.
+    validate_outdir_safety(
+        &project_root,
+        &outdir,
+        &crate::commands::resolve::protected_source_dirs(&project_root, &config),
+    )
+    .context("outdir safety check failed")?;
+    let outdir_claim =
+        super::outdir_guard::claim_outdir(&project_root, &outdir, args.empty_outdir)?;
     let stage = if config.adapter.as_deref() == Some("@takazudo/zfb-adapter-cloudflare")
         && project_root.join("cloudflare.config.ts").is_file()
     {
@@ -357,6 +367,7 @@ async fn run_inner(
         &outdir,
         args.scratch.scratch_dir.as_deref(),
     )?;
+    let _build_lock = crate::commands::scratch_dir::wait_for_default_build_lock(scratch.layout())?;
 
     let outdir = stage.as_ref().map_or(outdir, CloudflareBuildStage::outdir);
 
@@ -422,6 +433,11 @@ async fn run_inner(
             &crate::commands::resolve::protected_source_dirs(&project_root, &config),
         )
         .context("outdir safety check failed")?;
+        // Recorded before the wipe, so a build that is interrupted or fails
+        // from here on is still recognised as zfb's next time. With the
+        // Cloudflare adapter the wipe empties the staging folder and
+        // `publish` replaces the recorded destination.
+        outdir_claim.record()?;
         wipe_outdir_contents(&outdir)
             .with_context(|| format!("failed to wipe outdir {}", outdir.display()))?;
 
@@ -652,8 +668,8 @@ fn build_failure_record(err: &anyhow::Error) -> BuildDiagnostic {
 
 fn build_failure_record_located(err: &anyhow::Error) -> BuildDiagnostic {
     let Some(diag) = crate::diagnostics::diagnostic_for(err) else {
-        let message = match crate::diagnostics::plain_plugin_report(err) {
-            Some((headline, _)) => headline,
+        let message = match crate::diagnostics::plain_report(err) {
+            Some(report) => report.headline,
             None => format!("{err:#}"),
         };
         let message = output::strip_ansi(message.lines().next().unwrap_or_default());
@@ -2052,7 +2068,7 @@ fn build_css_payload_with_index(
     );
     let authored_started = Instant::now();
     let authored = if let Some(path) = resolve_input_global_css(project_root) {
-        let raw = std::fs::read_to_string(&path)
+        let raw = zfb_types::text::read_text(&path)
             .with_context(|| format!("failed to read global CSS at {}", path.display()))?;
         let mut stylesheets = vec![path.clone()];
         stylesheets.extend(zfb_css::resolve_css_imports(&path, project_root));
@@ -2061,7 +2077,7 @@ fn build_css_payload_with_index(
             let css = if stylesheet == path {
                 raw.clone()
             } else {
-                std::fs::read_to_string(&stylesheet)
+                zfb_types::text::read_text(&stylesheet)
                     .with_context(|| format!("failed to read {}", stylesheet.display()))?
             };
             contents.push((stylesheet, css));
@@ -5112,6 +5128,29 @@ fn island_pass_emits_diagnostics(token_only: bool) -> bool {
     !token_only
 }
 
+/// Every entry under `pages`, following the links the router follows
+/// (R11, #5277: target inside the project), so a linked page seeds the
+/// islands scan like a plain one. Other links, loops and broken links are
+/// left out; the router scan names them with ZB038.
+pub(crate) fn page_tree_entries(pages: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
+    let project_root = zfb_types::links::project_root_above(pages);
+    let pages_root = pages.to_path_buf();
+    walkdir::WalkDir::new(pages)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(move |entry| {
+            if !entry.path_is_symlink() {
+                return true;
+            }
+            let roots: Vec<&Path> = std::iter::once(pages_root.as_path())
+                .chain(project_root.as_deref())
+                .collect();
+            zfb_types::links::link_verdict(entry.path(), &roots)
+                == zfb_types::links::LinkVerdict::Follow
+        })
+        .filter_map(Result::ok)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload(
     project_root: &Path,
@@ -5142,10 +5181,7 @@ pub(crate) fn prepare_default_islands_payload(
         // pipelines and would not be valid entry points here.
         for ext in zfb_types::SCRIPT_PAGE_EXTENSIONS {
             let ext = *ext;
-            for entry in walkdir::WalkDir::new(user_pages_dir)
-                .into_iter()
-                .filter_map(|r| r.ok())
-            {
+            for entry in page_tree_entries(user_pages_dir) {
                 if entry.file_type().is_file()
                     && entry.path().extension().and_then(|s| s.to_str()) == Some(ext)
                     // Conventional non-page sidecars (`*.d.ts`, `*.test.*`,
@@ -7959,8 +7995,13 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         .eval_deferred_paths(&still_deferred, &bundler_out, &mut paths_cache)
         .context("runtime paths() evaluation step failed")?;
     bail_on_invalid_paths(&runtime_expansion.invalid)?;
+    // R6: every route left here ran its `paths()` and it failed.
+    if let Some(diag) =
+        crate::diagnostics::from_failed_runtime_paths(project_root, &runtime_expansion.deferred)
+    {
+        return Err(crate::diagnostics::FramedError(diag).into_anyhow());
+    }
     static_routes.extend(runtime_expansion.resolved);
-    warn_deferred_dynamic(&runtime_expansion.deferred);
 
     // Global collision check (issue #1768): now that the static and both
     // dynamic-expansion phases are folded into one universe, fail the build if
@@ -8646,21 +8687,6 @@ fn bail_on_invalid_paths(routes: &[DeferredDynamicRoute]) -> Result<()> {
         ));
     }
     anyhow::bail!(msg.trim_end().to_string())
-}
-
-fn warn_deferred_dynamic(routes: &[DeferredDynamicRoute]) {
-    for r in routes {
-        warn_build_with_file(
-            codes::DEFERRED_DYNAMIC_ROUTE,
-            format!(
-                "skipping {} ({}) — {}",
-                r.template,
-                r.source_path.display(),
-                r.reason,
-            ),
-            Some(&r.source_path),
-        );
-    }
 }
 
 /// Locate the project's `node_modules` directory so the bundler can
@@ -9359,18 +9385,48 @@ fn copy_public_dir(
         .collect::<std::io::Result<std::collections::HashSet<_>>>()
         .context("public dir copy: identify rendered pages")?;
 
-    let mut entries = walkdir::WalkDir::new(&src).into_iter();
+    // R11 (#5277): links whose target stays inside the project (or
+    // `public/`) are copied as their target; other links are skipped with
+    // ZB038. zfb 10.1.0 dropped every link while `zfb dev` served it.
+    let link_roots = [project_root, src.as_path()];
+    zfb_types::links::register_generated_dirs([outdir.to_path_buf()]);
+    let mut entries = walkdir::WalkDir::new(&src).follow_links(true).into_iter();
     while let Some(entry) = entries.next() {
         let entry = match entry {
             Ok(entry) => entry,
             Err(err) => {
-                warn_build(
-                    codes::PUBLIC_COPY,
-                    format!("public dir copy: skipping unreadable entry: {err}"),
-                );
+                let link = err.path().filter(|path| {
+                    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+                });
+                match link {
+                    Some(path) if err.loop_ancestor().is_some() => {
+                        zfb_types::links::warn_skipped_link(
+                            path,
+                            &zfb_types::links::LinkVerdict::Loop,
+                        );
+                    }
+                    Some(path) => {
+                        let verdict = zfb_types::links::link_verdict(path, &link_roots);
+                        zfb_types::links::warn_skipped_link(path, &verdict);
+                    }
+                    None => warn_build(
+                        codes::PUBLIC_COPY,
+                        format!("public dir copy: skipping unreadable entry: {err}"),
+                    ),
+                }
                 continue;
             }
         };
+        if entry.path_is_symlink() {
+            let verdict = zfb_types::links::link_verdict(entry.path(), &link_roots);
+            if verdict != zfb_types::links::LinkVerdict::Follow {
+                zfb_types::links::warn_skipped_link(entry.path(), &verdict);
+                if entry.file_type().is_dir() {
+                    entries.skip_current_dir();
+                }
+                continue;
+            }
+        }
         let rel = entry
             .path()
             .strip_prefix(&src)
@@ -11046,12 +11102,11 @@ mod tests {
     }
 
     #[test]
-    fn run_build_defers_dynamic_routes_whose_source_is_unreadable() {
+    fn run_build_fails_when_a_dynamic_route_ends_without_paths() {
         // The router yielded a dynamic route whose source file doesn't
-        // exist on disk (e.g. it lives somewhere the test fixture
-        // didn't stage). expand_dynamic_routes must defer it with a
-        // reason and the build must continue with just the static
-        // route.
+        // exist on disk, so static expansion defers it, and the fake
+        // runtime evaluation leaves it deferred. R6: the build stops
+        // naming the route instead of publishing the site without it.
         let tmp = tempdir().unwrap();
         let project_root = tmp.path();
         let outdir = project_root.join("dist");
@@ -11063,7 +11118,7 @@ mod tests {
         let runner = FakeRunner::new(project_root.join(".zfb-build/bundle.mjs"));
         let cfg = Config::default();
         let fake_adapter = FakeAdapterRunner::new();
-        let (pages, _) = run_build(BuildArgsResolved {
+        let err = run_build(BuildArgsResolved {
             project_root,
             scratch: &default_layout(project_root),
             build_pages_root: project_root,
@@ -11078,13 +11133,10 @@ mod tests {
             plugin_virtual_modules: Vec::new(),
             minify_html: false,
         })
-        .unwrap();
-        // Only the static route reaches the renderer; the dynamic one
-        // was deferred because its source couldn't be read.
-        assert_eq!(pages, 1);
-        let render_input = runner.render_calls.borrow();
-        assert_eq!(render_input[0].route_universe.len(), 1);
-        assert_eq!(render_input[0].route_universe[0].url_path, "/");
+        .unwrap_err();
+        let shown = format!("{err:#}");
+        assert!(shown.contains("has no pages"), "{shown}");
+        assert!(runner.render_calls.borrow().is_empty());
     }
 
     #[test]
@@ -11157,9 +11209,9 @@ mod tests {
     }
 
     #[test]
-    fn run_build_with_no_static_routes_and_unresolvable_dynamic_routes_returns_zero() {
+    fn run_build_with_only_unresolvable_dynamic_routes_fails() {
         // When all dynamic routes fail both static AND runtime path
-        // expansion, the build returns 0 pages. With the runtime paths
+        // expansion, the build fails (R6; it used to return 0 pages). With the runtime paths
         // evaluation path enabled, the bundler IS invoked (the bundle is
         // needed to host the /__paths__ endpoint), but the renderer is
         // NOT called (no routes to render after all attempts).
@@ -11174,7 +11226,7 @@ mod tests {
         let runner = FakeRunner::new(project_root.join(".zfb-build/bundle.mjs"));
         let cfg = Config::default();
         let fake_adapter = FakeAdapterRunner::new();
-        let (pages, _) = run_build(BuildArgsResolved {
+        let err = run_build(BuildArgsResolved {
             project_root,
             scratch: &default_layout(project_root),
             build_pages_root: project_root,
@@ -11189,8 +11241,8 @@ mod tests {
             plugin_virtual_modules: Vec::new(),
             minify_html: false,
         })
-        .unwrap();
-        assert_eq!(pages, 0);
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("has no pages"), "{err:#}");
         // The bundler is called (needed for runtime paths() evaluation).
         assert_eq!(runner.bundle_calls.borrow().len(), 1);
         // The renderer is NOT called (zero routes resolved).
@@ -19111,6 +19163,105 @@ mod tests {
         assert_eq!(std::fs::read(&dest).unwrap(), b"<svg/>");
     }
 
+    /// R11 (#5277): a public file or folder linked from inside the project
+    /// is copied as its target; links out of the project, broken links and
+    /// loops are skipped with ZB038. zfb 10.1.0 dropped every link.
+    #[cfg(unix)]
+    #[test]
+    fn copy_public_dir_follows_links_inside_the_project_only() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempdir().unwrap();
+        let project_root = tmp.path().join("proj");
+        let public = project_root.join("public");
+        let outdir = project_root.join("dist");
+        std::fs::create_dir_all(&public).unwrap();
+        std::fs::create_dir_all(project_root.join("assets/icons")).unwrap();
+        std::fs::write(project_root.join("assets/f.txt"), "inside").unwrap();
+        std::fs::write(project_root.join("assets/icons/a.svg"), "<svg/>").unwrap();
+        std::fs::write(tmp.path().join("secret.txt"), "outside").unwrap();
+        symlink(project_root.join("assets/f.txt"), public.join("f.txt")).unwrap();
+        symlink(project_root.join("assets/icons"), public.join("icons")).unwrap();
+        symlink(tmp.path().join("secret.txt"), public.join("secret.txt")).unwrap();
+        symlink(project_root.join("nope.txt"), public.join("broken.txt")).unwrap();
+        symlink(&public, public.join("loop")).unwrap();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            copy_public_dir(
+                &project_root,
+                &outdir,
+                std::path::Path::new("public"),
+                None,
+                &[],
+            )
+        })
+        .expect("copy must succeed");
+        assert_eq!(
+            std::fs::read_to_string(outdir.join("f.txt")).unwrap(),
+            "inside"
+        );
+        assert!(outdir.join("icons/a.svg").is_file());
+        assert!(!outdir.join("secret.txt").exists());
+        assert!(!outdir.join("broken.txt").exists());
+        assert!(!outdir.join("loop").exists());
+        let codes: Vec<_> = sink.snapshot_sorted().into_iter().map(|d| d.code).collect();
+        assert_eq!(codes, ["ZB038", "ZB038", "ZB038"], "{codes:?}");
+    }
+
+    /// A public link into the output folder (or a folder holding it) would
+    /// copy the output into itself; links that point at each other loop.
+    #[cfg(unix)]
+    #[test]
+    fn copy_public_dir_skips_links_to_the_output_and_mutual_links() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempdir().unwrap();
+        let project_root = tmp.path().canonicalize().unwrap().join("proj");
+        let public = project_root.join("public");
+        let outdir = project_root.join("dist");
+        std::fs::create_dir_all(public.join("a")).unwrap();
+        std::fs::create_dir_all(project_root.join("shared/b")).unwrap();
+        std::fs::create_dir_all(&outdir).unwrap();
+        std::fs::write(outdir.join("old.txt"), "old").unwrap();
+        std::fs::write(public.join("a/one.txt"), "one").unwrap();
+        std::fs::write(project_root.join("shared/b/two.txt"), "two").unwrap();
+        symlink("../dist", public.join("to-dist")).unwrap();
+        symlink("..", public.join("to-root")).unwrap();
+        symlink("../../shared/b", public.join("a/l1")).unwrap();
+        symlink("../../public/a", project_root.join("shared/b/l2")).unwrap();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            copy_public_dir(
+                &project_root,
+                &outdir,
+                std::path::Path::new("public"),
+                None,
+                &[],
+            )
+        })
+        .expect("copy must succeed");
+        assert!(outdir.join("a/one.txt").is_file());
+        assert!(outdir.join("a/l1/two.txt").is_file());
+        assert!(!outdir.join("a/l1/l2").exists());
+        assert!(!outdir.join("to-dist").exists());
+        assert!(!outdir.join("to-root").exists());
+        let messages: Vec<_> = sink
+            .snapshot_sorted()
+            .into_iter()
+            .map(|d| format!("{} {}", d.code, d.message))
+            .collect();
+        assert_eq!(messages.len(), 3, "{messages:#?}");
+        assert!(
+            messages.iter().all(|m| m.starts_with("ZB038 ")),
+            "{messages:#?}"
+        );
+        // `to-root` is caught as a loop first; either reason skips it.
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("to-dist") && m.contains("which zfb writes itself")),
+            "{messages:#?}"
+        );
+    }
+
     /// With base = "/pj/test/", files land under out_dir/pj/test/.
     #[test]
     fn copy_public_dir_with_base_copies_under_base_segment() {
@@ -20580,7 +20731,9 @@ mod tests {
             plugin_virtual_modules: Vec::new(),
             minify_html: false,
         })
-        .unwrap();
+        // Both routes stay deferred in the fake runtime, so the build
+        // fails (R6); the call count is what this test checks.
+        .unwrap_err();
 
         // eval_deferred_paths must be called exactly once per run_build,
         // not once per deferred route (which would be 2 here).

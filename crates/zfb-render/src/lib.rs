@@ -36,6 +36,7 @@ pub use swc_pipeline::{CompileOptions, CompiledModule, SwcPipeline};
 pub use zfb_js_host::{
     dispatch::{HttpRequestLike, HttpResponseLike},
     modules::{AliasHook, BundleModuleLoader, PluginRegistryHooks, VirtualModuleHook},
+    native::stop_all_dispatches,
     native::NativeHost as EmbeddedV8RenderHost,
 };
 

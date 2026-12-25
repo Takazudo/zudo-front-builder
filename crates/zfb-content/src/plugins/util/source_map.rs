@@ -60,8 +60,17 @@ pub fn build_docs_source_map(options: DocsSourceMapOptions) -> HashMap<PathBuf, 
         if !route.dir.exists() {
             continue;
         }
+        // The collection walker's own candidate set, so linked entries it
+        // follows (R11, #5277) resolve too; a plain best-effort walk if it
+        // fails on an unreadable entry.
         let mut files: Vec<PathBuf> = Vec::new();
-        collect_md_files(&route.dir, &mut files);
+        if crate::collection::collect_collection_files(&route.dir, &mut files, &mut Vec::new())
+            .is_err()
+        {
+            files.clear();
+            collect_md_files(&route.dir, &mut files);
+        }
+        files.retain(|path| is_md_or_mdx(path));
         for path in files {
             let Some(slug) = slug_for(&route.dir, &path) else {
                 continue;
@@ -339,5 +348,30 @@ mod tests {
         assert_eq!(map.len(), 2);
         assert_eq!(map.get(&p1), Some(&"/blog/hello/".to_string()));
         assert_eq!(map.get(&p2), Some(&"/docs/guide/".to_string()));
+    }
+
+    /// R11 (#5277): a linked entry the collection lists also resolves.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_entry_is_in_the_source_map() {
+        let tmp = TmpDir::new("linked-entry");
+        let docs = tmp.path.join("docs");
+        let shared = tmp.path.join("shared");
+        fs::create_dir_all(&docs).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(tmp.path.join("zfb.config.json"), "{}").unwrap();
+        fs::write(shared.join("linked.md"), "# L").unwrap();
+        std::os::unix::fs::symlink(shared.join("linked.md"), docs.join("linked.md")).unwrap();
+        let map = build_docs_source_map(DocsSourceMapOptions {
+            collections: vec![CollectionRoute {
+                name: "docs".into(),
+                dir: docs.clone(),
+                route_prefix: "/docs/".into(),
+            }],
+        });
+        assert_eq!(
+            map.get(&docs.join("linked.md")).map(String::as_str),
+            Some("/docs/linked/")
+        );
     }
 }

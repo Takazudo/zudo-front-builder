@@ -16,6 +16,7 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 sha2 = { workspace = true }
 walkdir = { workspace = true }
 tracing = { workspace = true }
+zfb-types = { path = "../zfb-types" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

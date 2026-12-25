@@ -323,6 +323,13 @@ pub struct Watcher {
     /// between two syncs keeps its path but not its inode, and inotify's
     /// watch died with the old inode, so a changed identity re-arms it.
     synced_recursive_identities: BTreeMap<PathBuf, Option<DirIdentity>>,
+    /// R4 (#5279): every recursive root asked for at start, including the
+    /// ones missing then. [`Watcher::refresh_boot_roots`] arms a root that
+    /// appears later and re-arms one replaced at its path.
+    boot_targets: Vec<PathBuf>,
+    /// On-disk identity of each registered boot root when it was armed.
+    boot_identities: BTreeMap<PathBuf, Option<DirIdentity>>,
+    project_root: PathBuf,
 }
 
 /// What a directory watch is bound to beyond its path: `(dev, inode)` on
@@ -617,6 +624,9 @@ struct RecursiveDirFilterCore {
     /// callback saw since the last sync: their watch may be bound to a
     /// directory that no longer exists, so the next sync re-arms them.
     replaced_roots: BTreeSet<PathBuf>,
+    /// The same for boot roots (R4, #5279): a root renamed away and back
+    /// keeps its identity, but inotify stopped delivering for it.
+    replaced_boot_roots: BTreeSet<PathBuf>,
     /// Alias spellings of every desired root of the latest sync that is not
     /// an `unfiltered_roots` entry, including roots collapsed under an outer
     /// registration: their skip names still apply below a plugin root.
@@ -851,6 +861,13 @@ impl Watcher {
                                     .cloned()
                                     .collect();
                                 filter.replaced_roots.extend(replaced);
+                                let replaced_boot: Vec<PathBuf> = evt
+                                    .paths
+                                    .iter()
+                                    .filter(|path| filter.boot_roots.contains(*path))
+                                    .cloned()
+                                    .collect();
+                                filter.replaced_boot_roots.extend(replaced_boot);
                             }
                             evt.paths.retain(|path| {
                                 !filter.suppresses(path, &dependency_dirs_for_events)
@@ -892,11 +909,15 @@ impl Watcher {
         let mut watched_recursive_roots = BTreeSet::new();
         let mut boot_root_registrations: Vec<(PathBuf, BTreeSet<PathBuf>)> = Vec::new();
 
+        let mut boot_targets: Vec<PathBuf> = Vec::new();
+        let mut boot_identities: BTreeMap<PathBuf, Option<DirIdentity>> = BTreeMap::new();
+
         for rel in relative_paths {
             let full = root.join(rel.as_ref());
             if !file_watch_aliases(&full).is_disjoint(&exact_files) {
                 continue;
             }
+            boot_targets.push(full.clone());
             if !full.exists() {
                 warn!(path = %full.display(), "watch target missing; skipping");
                 continue;
@@ -907,6 +928,7 @@ impl Watcher {
                 let aliases: BTreeSet<PathBuf> = watch_aliases(&full).collect();
                 watched_recursive_roots.extend(aliases.iter().cloned());
                 boot_root_registrations.push((full.clone(), aliases));
+                boot_identities.insert(full.clone(), dir_identity(&full));
                 debug!(path = %full.display(), "watching");
             }
         }
@@ -920,10 +942,11 @@ impl Watcher {
             if !file_watch_aliases(extra).is_disjoint(&exact_files) {
                 continue;
             }
+            boot_targets.push(extra.to_path_buf());
             if !extra.exists() {
                 warn!(
                     path = %extra.display(),
-                    "extra watch target missing at boot; skipping (will not be re-watched if it appears later)"
+                    "extra watch target missing at boot; watched once it appears"
                 );
                 continue;
             }
@@ -933,6 +956,7 @@ impl Watcher {
                 let aliases: BTreeSet<PathBuf> = watch_aliases(extra).collect();
                 watched_recursive_roots.extend(aliases.iter().cloned());
                 boot_root_registrations.push((extra.to_path_buf(), aliases));
+                boot_identities.insert(extra.to_path_buf(), dir_identity(extra));
                 debug!(path = %extra.display(), "watching extra path");
             }
         }
@@ -972,9 +996,152 @@ impl Watcher {
             recursive_dir_filter,
             synced_recursive_dirs: BTreeMap::new(),
             synced_recursive_identities: BTreeMap::new(),
+            boot_targets,
+            boot_identities,
+            project_root: root.to_path_buf(),
         };
         watcher.watch_exact_files(options.exact_files);
+        watcher.watch_boot_root_anchors();
         Ok((watcher, out_rx))
+    }
+
+    /// The path whose own creation, removal or rename tells that `target`
+    /// appeared or was replaced: `target` itself when its parent exists,
+    /// otherwise its topmost missing ancestor. `None` for the project root,
+    /// whose parent is outside the project.
+    fn boot_root_anchor(&self, target: &Path) -> Option<PathBuf> {
+        let mut anchor = target;
+        loop {
+            let parent = anchor.parent()?;
+            if parent.exists() {
+                break;
+            }
+            anchor = parent;
+        }
+        (anchor != self.project_root).then(|| anchor.to_path_buf())
+    }
+
+    /// Exact-file watches on the parent of each boot root (or of its topmost
+    /// missing ancestor), so a root's own create, delete and rename reach
+    /// the channel and the next [`Self::refresh_boot_roots`] can act on them.
+    fn watch_boot_root_anchors(&mut self) {
+        let anchors: BTreeSet<PathBuf> = self
+            .boot_targets
+            .iter()
+            .filter_map(|target| self.boot_root_anchor(target))
+            .collect();
+        self.watch_file_parents(anchors, true);
+    }
+
+    /// The boot roots, whether or not they exist now.
+    pub fn boot_root_paths(&self) -> Vec<PathBuf> {
+        self.boot_targets.clone()
+    }
+
+    /// R4 (#5279): arm each boot root that has appeared since start and
+    /// re-arm each one replaced at its path (deleted and recreated, renamed
+    /// away and back, a branch switch), which inotify and Windows stop
+    /// delivering for. Returns the roots armed by this call; edits made
+    /// before the call are not delivered, so the caller re-reads them.
+    /// zfb 10.1.0 registered boot roots once and never again.
+    pub fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
+        let mut armed = Vec::new();
+        let mut rearmed: Vec<(PathBuf, BTreeSet<PathBuf>)> = Vec::new();
+        for target in self.boot_targets.clone() {
+            let current = dir_identity(&target);
+            let registered = self
+                .boot_root_registrations
+                .iter()
+                .any(|(root, _)| *root == target);
+            if !registered {
+                if current.is_none() {
+                    continue;
+                }
+                if let Err(error) = self._notify.watch(&target, RecursiveMode::Recursive) {
+                    warn!(path = %target.display(), %error, "failed to watch a boot root that appeared");
+                    continue;
+                }
+                let aliases: BTreeSet<PathBuf> = watch_aliases(&target).collect();
+                self.watched_recursive_roots.extend(aliases.iter().cloned());
+                lock_ignoring_poison(&self.recursive_dir_filter)
+                    .boot_roots
+                    .extend(aliases.iter().cloned());
+                self.boot_root_registrations.push((target.clone(), aliases));
+                self.boot_identities.insert(target.clone(), current);
+                debug!(path = %target.display(), "watching boot root that appeared");
+                armed.push(target);
+                continue;
+            }
+            let armed_identity = self.boot_identities.get(&target).copied().flatten();
+            let aliases: BTreeSet<PathBuf> = self
+                .boot_root_registrations
+                .iter()
+                .find(|(root, _)| *root == target)
+                .map(|(_, aliases)| aliases.clone())
+                .unwrap_or_default();
+            let seen_replaced = {
+                let filter = lock_ignoring_poison(&self.recursive_dir_filter);
+                aliases
+                    .iter()
+                    .any(|alias| filter.replaced_boot_roots.contains(alias))
+            };
+            if !self.rearms_replaced_roots() {
+                lock_ignoring_poison(&self.recursive_dir_filter)
+                    .replaced_boot_roots
+                    .retain(|alias| !aliases.contains(alias));
+                continue;
+            }
+            if current.is_none() || (current == armed_identity && !seen_replaced) {
+                continue;
+            }
+            if let Err(error) = self._notify.unwatch(&target) {
+                debug!(path = %target.display(), %error, "unwatch before boot root re-arm");
+            }
+            match self._notify.watch(&target, RecursiveMode::Recursive) {
+                Ok(()) => {
+                    debug!(path = %target.display(), "re-armed replaced boot root");
+                    // Cleared only now: the old folder's own events could
+                    // set the flag again until it was unwatched.
+                    lock_ignoring_poison(&self.recursive_dir_filter)
+                        .replaced_boot_roots
+                        .retain(|alias| !aliases.contains(alias));
+                    self.boot_identities.insert(target.clone(), current);
+                    rearmed.push((target.clone(), aliases));
+                    armed.push(target);
+                }
+                Err(error) => {
+                    warn!(path = %target.display(), %error, "failed to re-arm replaced boot root");
+                    self.boot_identities.insert(target.clone(), None);
+                }
+            }
+        }
+        if !rearmed.is_empty() && !self._notify.poll_backend {
+            // The unwatch also removed registrations nested under the root.
+            let mut repaired_recursive: BTreeSet<PathBuf> = rearmed
+                .iter()
+                .map(|(root, _)| canonical_identity(root))
+                .collect();
+            let mut repaired_non_recursive = BTreeSet::new();
+            let boot_root_registrations: Vec<(PathBuf, BTreeSet<PathBuf>)> = self
+                .boot_root_registrations
+                .iter()
+                .filter(|(root, _)| !rearmed.iter().any(|(armed, _)| armed == root))
+                .cloned()
+                .collect();
+            for (_, aliases) in &rearmed {
+                repair_registrations_under(
+                    &mut self._notify,
+                    aliases,
+                    &self.synced_recursive_dirs,
+                    &boot_root_registrations,
+                    &self.dependency_dir_registrations,
+                    &mut repaired_recursive,
+                    &mut repaired_non_recursive,
+                );
+            }
+        }
+        self.watch_boot_root_anchors();
+        armed
     }
 
     /// Add non-recursive watches for the parent directories of absolute

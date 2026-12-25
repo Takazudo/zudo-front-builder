@@ -688,12 +688,20 @@ function island(
     );
   }
   const when = options.when ?? "load";
-  if (
-    !["load", "idle", "visible", "media"].includes(when) ||
-    (when === "media" && !options.media?.trim()) ||
-    (when !== "media" && options.media !== undefined)
-  )
-    fail("ZR_ISLAND_WHEN", context, when);
+  if (!["load", "idle", "visible", "media"].includes(when))
+    fail(
+      "ZR_ISLAND_WHEN",
+      context,
+      `when=${JSON.stringify(when)} is not "load", "idle", "visible" or "media"`,
+    );
+  if (when === "media" && !options.media?.trim())
+    fail(
+      "ZR_ISLAND_WHEN",
+      context,
+      'when="media" needs a media query, for example media="(max-width: 768px)"',
+    );
+  if (when !== "media" && options.media !== undefined)
+    fail("ZR_ISLAND_WHEN", context, `media is only used with when="media" (got when="${when}")`);
   if (
     options.persist !== undefined &&
     (typeof options.persist !== "string" ||

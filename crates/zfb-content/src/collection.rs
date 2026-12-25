@@ -600,7 +600,7 @@ where
 // -----------------------------------------------------------------------------
 
 /// The entry files the collection walker would parse under `dir`, sorted:
-/// the same dotfile / dot-directory / symlink / extension skips as
+/// the same dotfile / dot-directory / link / extension rules as
 /// [`walk_collection`] plus the `include` / `exclude` globs. Lets a
 /// consumer that validates entries without walking them (`zfb check`)
 /// stay in step with the build's membership rules. A missing `dir`
@@ -637,6 +637,26 @@ pub(crate) fn collect_collection_files(
     if !dir.exists() {
         return Ok(());
     }
+    // R11 (#5277): a link whose target stays inside the collection or the
+    // project is followed like the file or folder it points to; any other
+    // link is skipped with ZB038. zfb 10.1.0 skipped every link silently.
+    let project_root = zfb_types::links::project_root_above(dir);
+    let roots: Vec<&Path> = std::iter::once(dir)
+        .chain(project_root.as_deref())
+        .collect();
+    let mut ancestors = vec![fs::canonicalize(dir)?];
+    collect_collection_files_in(dir, &roots, &mut ancestors, out, skipped_data_files)
+}
+
+/// `ancestors` holds the real paths of the folders being walked, outermost
+/// first, so links that point at each other are caught like in `walkdir`.
+fn collect_collection_files_in(
+    dir: &Path,
+    roots: &[&Path],
+    ancestors: &mut Vec<PathBuf>,
+    out: &mut Vec<PathBuf>,
+    skipped_data_files: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -651,14 +671,30 @@ pub(crate) fn collect_collection_files(
         {
             continue;
         }
-        // `entry.file_type()` describes the dirent itself, not the
-        // target — symlinks have `is_dir() == false` and
-        // `is_file() == false`. We never recurse into them and never
-        // accept them as collection entries, matching
-        // `WalkDir::follow_links(false)` in zfb-router::scan.
-        let file_type = entry.file_type()?;
+        // `entry.file_type()` describes the dirent itself: a link is
+        // classified first and then treated as its target.
+        let mut file_type = entry.file_type()?;
+        let linked = file_type.is_symlink();
+        if linked {
+            let verdict = zfb_types::links::link_verdict(&path, roots);
+            if verdict != zfb_types::links::LinkVerdict::Follow {
+                zfb_types::links::warn_skipped_link(&path, &verdict);
+                continue;
+            }
+            file_type = fs::metadata(&path)?.file_type();
+        }
         if file_type.is_dir() {
-            collect_collection_files(&path, out, skipped_data_files)?;
+            let real = fs::canonicalize(&path)?;
+            // A linked folder that is, or contains, a folder being walked loops.
+            if linked && ancestors.iter().any(|walked| walked.starts_with(&real)) {
+                zfb_types::links::warn_skipped_link(&path, &zfb_types::links::LinkVerdict::Loop);
+                continue;
+            }
+            ancestors.push(real);
+            let walked =
+                collect_collection_files_in(&path, roots, ancestors, out, skipped_data_files);
+            ancestors.pop();
+            walked?;
         } else if file_type.is_file() {
             if is_collection_entry(&path) {
                 out.push(path);
@@ -931,6 +967,90 @@ fn collection_and_slug_from_path(file_path: &Path) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two links that point at each other's folders form a loop that the
+    /// "target contains the current folder" check alone misses.
+    #[cfg(unix)]
+    #[test]
+    fn links_that_point_at_each_other_are_walked_once() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("proj");
+        let a = project.join("content/posts/a");
+        let b = project.join("shared/b");
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        fs::write(a.join("one.md"), "# one\n").unwrap();
+        fs::write(b.join("two.md"), "# two\n").unwrap();
+        symlink("../../../shared/b", a.join("l1")).unwrap();
+        symlink("../../content/posts/a", b.join("l2")).unwrap();
+        let posts = project.join("content/posts");
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        let files = zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            collection_entry_files(&posts, &CollectionFilter::default()).unwrap()
+        });
+        let rel: Vec<_> = files
+            .iter()
+            .map(|f| {
+                f.strip_prefix(&posts)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(rel, ["a/l1/two.md", "a/one.md"]);
+        let warnings: Vec<_> = sink.snapshot_sorted();
+        assert_eq!(warnings.len(), 1, "{warnings:#?}");
+        assert!(warnings[0].message.contains("points back"), "{warnings:#?}");
+    }
+
+    /// R11 (#5277): content linked from inside the project is walked; links
+    /// out of the project, broken links and loops are skipped with ZB038.
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_content_inside_the_project_is_walked() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("proj");
+        let posts = project.join("content/posts");
+        fs::create_dir_all(&posts).unwrap();
+        fs::create_dir_all(project.join("shared/series")).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        fs::write(project.join("shared/linked.md"), "# linked\n").unwrap();
+        fs::write(project.join("shared/series/part.md"), "# part\n").unwrap();
+        fs::write(tmp.path().join("outside.md"), "# outside\n").unwrap();
+        fs::write(posts.join("plain.md"), "# plain\n").unwrap();
+        symlink(project.join("shared/linked.md"), posts.join("linked.md")).unwrap();
+        symlink(project.join("shared/series"), posts.join("series")).unwrap();
+        symlink(tmp.path().join("outside.md"), posts.join("outside.md")).unwrap();
+        symlink(project.join("nope.md"), posts.join("broken.md")).unwrap();
+        symlink(&posts, posts.join("loop")).unwrap();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        let files = zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            collection_entry_files(&posts, &CollectionFilter::default()).unwrap()
+        });
+        let rel: Vec<_> = files
+            .iter()
+            .map(|f| {
+                f.strip_prefix(&posts)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(rel, ["linked.md", "plain.md", "series/part.md"]);
+        let warnings: Vec<_> = sink
+            .snapshot_sorted()
+            .into_iter()
+            .map(|d| format!("{} {}", d.code, d.message))
+            .collect();
+        assert_eq!(warnings.len(), 3, "{warnings:#?}");
+        assert!(
+            warnings.iter().all(|w| w.starts_with("ZB038 ")),
+            "{warnings:#?}"
+        );
+    }
     use serde::Deserialize;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};

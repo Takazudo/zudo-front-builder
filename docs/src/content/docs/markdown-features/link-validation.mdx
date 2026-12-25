@@ -36,6 +36,7 @@ linkValidation: { failOnBroken: true },
 - **Bare anchor fragments** — `#section-id` must match a known anchor in the current file.
 - **File links without anchor** — `./other.md` must resolve to an existing file under the project root.
 - **File links with anchor** — `./other.md#section-id` requires both a resolvable file and a matching anchor in that file.
+- **Images next to the page** — zfb copies only `public/` to the output, so an `<img src>` such as `./pic.png` that exists next to the Markdown file shows a broken image on the built page. It produces warning ZB039, which tells you to move the file into `public/` and write its path from there (`/pic.png`). ZB039 stays a warning even with `failOnBroken` or `strictBrokenLinks`, because a site may copy such files in a `postBuild` step. zfb 10.1.0 said nothing.
 
 Known anchors include heading IDs from [`HeadingLinksPlugin`](./heading-links.mdx), literal `id` attributes on intrinsic JSX elements such as `<span id="note" />`, and literal `name` attributes on `<a>`. You can also declare a component prop that emits a DOM ID with `anchorComponents` below. The cross-file registry is populated during the build, including headings and anchors arriving through [`transclusion`](./transclude.mdx).
 

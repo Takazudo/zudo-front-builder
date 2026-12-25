@@ -178,3 +178,32 @@ it("rejects several children and a nested boundary", async () => {
   const outer = Island({ children: jsx(Card, { children: inner }) });
   expect(() => renderToString(outer as never)).toThrow("ZR_ISLAND_CHILD");
 });
+
+// #5280: zfb 10.1.0 rendered both as data-when="load" without a word.
+it("fails the render for a when typo or a media island without a query", async () => {
+  (
+    globalThis as typeof globalThis & {
+      __zfb?: { zudoReactBuild: string; zudoReactIslands: string[] };
+    }
+  ).__zfb = {
+    zudoReactBuild: "b1",
+    zudoReactIslands: ["Card"],
+  };
+  const { Island } = await import("../island.js");
+  function Card() {
+    return jsx("span", { children: "owned" });
+  }
+  const render = (props: Record<string, unknown>) =>
+    renderToString(Island({ children: jsx(Card, {}), ...props } as never) as never);
+  expect(() => render({ when: "bogus" })).toThrow(
+    /ZR_ISLAND_WHEN[\s\S]*when="bogus" is not "load", "idle", "visible" or "media"/,
+  );
+  for (const media of [undefined, "", "  "]) {
+    expect(() => render({ when: "media", media })).toThrow(/when="media" needs a media query/);
+  }
+  expect(render({ when: "media", media: "(max-width: 768px)" })).toContain(
+    'data-media="(max-width: 768px)"',
+  );
+  expect(render({ when: "idle", media: "(max-width: 768px)" })).toContain('data-when="idle"');
+  expect(render({})).toContain('data-when="load"');
+});

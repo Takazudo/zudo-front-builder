@@ -24,6 +24,8 @@ pub mod island_marker_check;
 pub mod link_base_rewrite;
 pub(crate) mod mermaid_preserve;
 pub mod new;
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub(crate) mod outdir_guard;
 pub mod package_routes;
 pub mod plugins;
 pub mod preview;
