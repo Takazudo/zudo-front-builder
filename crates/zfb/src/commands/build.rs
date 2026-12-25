@@ -5586,7 +5586,7 @@ fn prepare_default_islands_payload_inner(
         // noise, so we demote to a quiet info note with no hint.
         if scan_meta.near_miss_candidates == 0 {
             if island_pass_emits_diagnostics(token_only) {
-                output::info(
+                output::detail(
                     "no SDK Island boundary targets found; skipping islands bundle \
                      (no islands asset will be emitted)",
                 );
