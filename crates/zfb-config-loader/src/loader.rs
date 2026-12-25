@@ -138,6 +138,7 @@ pub async fn load_from_ts_file(
 struct BundledConfig {
     dir: tempfile::TempDir,
     bundle_path: PathBuf,
+    #[cfg(feature = "direct-v8")]
     graph: serde_json::Value,
 }
 
@@ -192,6 +193,7 @@ async fn bundle_config(
         ("@takazudo/zfb/config".to_owned(), stub),
     ];
 
+    #[cfg_attr(not(feature = "direct-v8"), allow(unused_variables))]
     let output = worker
         .compile(CompileJob::new(request, CONFIG_SUBPROCESS_TIMEOUT))
         .await
@@ -200,6 +202,7 @@ async fn bundle_config(
     Ok(BundledConfig {
         dir: tmp,
         bundle_path,
+        #[cfg(feature = "direct-v8")]
         graph: output.graph,
     })
 }
@@ -283,6 +286,7 @@ fn is_node_builtin(specifier: &str) -> bool {
 
 /// Every external `node:*` or bare Node builtin import recorded in the
 /// bundle graph, in first-seen order.
+#[cfg(feature = "direct-v8")]
 fn external_node_builtins(graph: &serde_json::Value) -> Vec<String> {
     let mut found = Vec::new();
     let sections = ["inputs", "outputs"];

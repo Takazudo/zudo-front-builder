@@ -416,7 +416,7 @@ statically; no failed scan may be presented as a valid empty-islands result.
 For a factory-member target, keep the diagnostic prefix
 `target Target has unsupported initializer`, append the first matching reason
 below, then the standard rewrite suffix and a link to
-[`Composition seam for customisable package islands`](../../docs/src/content/docs/concepts/islands.mdx#composition-seam-for-customisable-package-islands).
+[`Composition seam for customisable package islands`](../../docs/src/content/docs/build-with-zfb/components-interactivity/islands.mdx#composition-seam-for-customisable-package-islands).
 The function and property placeholders contain the actual binding names; `<loc>`
 is the source location. A `let` or `var` binding keeps its existing
 `mutable target binding` reason before this proof is attempted. The ordered
