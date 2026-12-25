@@ -6177,6 +6177,40 @@ mod tests {
         }
     }
 
+    /// #5360 — a `?raw` stylesheet reached through a symlink: an edit
+    /// reported at the link or at its target keeps the whole refresh, because
+    /// the islands and SSR sets hold both spellings.
+    #[cfg(unix)]
+    #[test]
+    fn a_raw_stylesheet_behind_a_symlink_keeps_the_refresh_5360() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("shared/snippet.css");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, ".raw { color: blue; }").unwrap();
+        let link_dir = dir.path().join("components");
+        std::fs::create_dir_all(&link_dir).unwrap();
+        let link = link_dir.join("snippet.css");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        for (name, register) in [("islands", true), ("SSR graph", false)] {
+            let invalidation = published_deps(if register {
+                Vec::new()
+            } else {
+                vec![link.clone()]
+            });
+            if register {
+                invalidation.replace_islands([link.clone()]);
+            }
+            for edited in [&link, &real] {
+                let plan = browser_refresh_tick_plan(
+                    GranularityPolicy::default().with_raw_import_invalidation(invalidation.clone()),
+                    vec![(edited.clone(), ChangeKind::Modified)],
+                );
+                assert!(refreshes(&plan), "{name}: {}", edited.display());
+            }
+        }
+    }
+
     /// #5360 — without change kinds (the path-only `tick`) nothing changes.
     #[test]
     fn the_stylesheet_skip_needs_the_change_kind_5360() {
