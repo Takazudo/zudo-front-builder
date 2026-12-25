@@ -223,6 +223,8 @@ pub(crate) fn assemble_bundler_input(
     injected_pages_root: Option<&Path>,
     injected_route_entrypoints: Vec<PathBuf>,
 ) -> Result<AssembledBundlerInput> {
+    // #5269: `zfb dev` shares the tick's scan with its islands rebundle.
+    let own_scan = crate::commands::build::IslandsScanSlot::new();
     assemble_bundler_input_with_islands_scan(
         project_root,
         bundle_outdir,
@@ -235,7 +237,10 @@ pub(crate) fn assemble_bundler_input(
         build_pages_root,
         injected_pages_root,
         injected_route_entrypoints,
-        &crate::commands::build::IslandsScanSlot::default(),
+        match bundle_mode {
+            BundleMode::Development => &crate::commands::build::DEV_ISLANDS_SCAN,
+            _ => &own_scan,
+        },
     )
 }
 
@@ -1802,6 +1807,73 @@ mod islands_scan_tests {
             .0
             .expect("cleared");
         assert_eq!(slot.scans(), before + 2, "a cleared slot scans again");
+    }
+
+    /// Run `step` until no tick started during it, so a tick another test
+    /// starts does not count as a miss here.
+    fn within_one_tick(mut step: impl FnMut()) {
+        for _ in 0..50 {
+            let epoch = zfb_build::tick_epoch();
+            step();
+            if zfb_build::tick_epoch() == epoch {
+                return;
+            }
+        }
+        panic!("ticks kept starting");
+    }
+
+    /// #5269: in `zfb dev` the tick's islands rebundle reuses the scan of the
+    /// SSR bundle preflight, and the next tick scans again.
+    #[test]
+    fn a_dev_tick_rebundle_reuses_the_preflight_scan_only_in_that_tick_5269() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = &tmp.path().canonicalize().unwrap();
+        write_project(root);
+        let config = plugin_config("dev");
+        let slot = IslandsScanSlot::per_tick();
+        let rebundle = |slot: &IslandsScanSlot| {
+            crate::commands::build::prepare_default_islands_payload_with_scan(
+                root,
+                &root.join("pages"),
+                &[],
+                &root.join(".zfb-build/dev-assets"),
+                None,
+                zfb_islands::BundleMode::Development,
+                &config,
+                IslandsGlobPolicy::WarnAndSkip,
+                None,
+                false,
+                Some(slot),
+            )
+            .expect("dev islands payload")
+        };
+
+        within_one_tick(|| {
+            let before = slot.scans();
+            assemble_bundler_input_with_islands_scan(
+                root,
+                &root.join(".zfb-build"),
+                &Config::default(),
+                BundleMode::Development,
+                CssModuleFailMode::WarnAndEmpty,
+                None,
+                config.alias_entries.clone(),
+                config.virtual_modules.clone(),
+                None,
+                None,
+                Vec::new(),
+                &slot,
+            )
+            .expect("dev bundle input");
+            let (payload, _, token) = rebundle(&slot);
+            assert!(payload.is_some() && token.is_some());
+            assert_eq!(slot.scans(), before + 1, "one scan for the whole tick");
+        });
+
+        let before = slot.scans();
+        zfb_build::begin_tick_epoch();
+        rebundle(&slot);
+        assert_eq!(slot.scans(), before + 1, "the next tick scans again");
     }
 
     /// #5269: a failed scan is never reused.

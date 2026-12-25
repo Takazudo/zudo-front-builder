@@ -5428,22 +5428,55 @@ struct StoredIslandsScan {
     scanned: std::sync::Arc<ScannedIslands>,
     skipped: Vec<zfb_islands::UnparsableModule>,
     read_since: Option<std::time::SystemTime>,
+    tick_epoch: u64,
 }
 
 /// The islands scan of one dev tick or one `zfb build` run, shared by the
 /// readers that would otherwise each scan again: the preflight, the build
-/// token and the emission (#5269). Create one where the tick or the run
-/// starts and drop it where it ends, so a later tick scans afresh. Only a
-/// successful scan is kept, and only a reader with an equal
-/// [`IslandsScanSeed`] reuses it.
-#[derive(Debug, Default)]
+/// token and the emission (#5269). Only a successful scan is kept, and only
+/// a reader with an equal [`IslandsScanSeed`] in the same dev tick
+/// ([`zfb_build::tick_epoch`]) reuses it, so a later tick scans afresh.
+#[derive(Debug)]
 pub(crate) struct IslandsScanSlot {
     stored: std::sync::Mutex<Option<StoredIslandsScan>>,
+    /// Reuse only within one dev tick. A `zfb build` run has no ticks and
+    /// clears its slot when it starts instead.
+    per_tick: bool,
     #[cfg(test)]
     scans: std::sync::atomic::AtomicUsize,
 }
 
+impl Default for IslandsScanSlot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// `zfb dev`'s slot: the tick's SSR bundle preflight and build token store
+/// the scan, and the tick's islands rebundle (or the deferred boot build)
+/// reuses it. Keyed by seed and tick epoch, so concurrent sessions on other
+/// projects only miss.
+pub(crate) static DEV_ISLANDS_SCAN: IslandsScanSlot = IslandsScanSlot::per_tick();
+
 impl IslandsScanSlot {
+    pub(crate) const fn new() -> Self {
+        Self::with_per_tick(false)
+    }
+
+    /// A slot whose scan is reused only in the dev tick that made it.
+    pub(crate) const fn per_tick() -> Self {
+        Self::with_per_tick(true)
+    }
+
+    const fn with_per_tick(per_tick: bool) -> Self {
+        Self {
+            stored: std::sync::Mutex::new(None),
+            per_tick,
+            #[cfg(test)]
+            scans: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
     /// Forget the stored scan, so the next reader scans afresh.
     pub(crate) fn clear(&self) {
         *self.stored.lock().unwrap_or_else(|p| p.into_inner()) = None;
@@ -5474,7 +5507,10 @@ pub(crate) fn run_islands_scan(
 ) -> IslandsScanOutcome {
     if let Some(slot) = slot {
         let stored = slot.stored.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(stored) = stored.as_ref().filter(|stored| stored.seed == *seed) {
+        let tick_epoch = zfb_build::tick_epoch();
+        if let Some(stored) = stored.as_ref().filter(|stored| {
+            (!slot.per_tick || stored.tick_epoch == tick_epoch) && stored.seed == *seed
+        }) {
             return (
                 Ok(stored.scanned.clone()),
                 stored.skipped.clone(),
@@ -5487,6 +5523,7 @@ pub(crate) fn run_islands_scan(
         slot.scans.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
     let dev = seed.bundle_mode == zfb_islands::BundleMode::Development;
+    let tick_epoch = zfb_build::tick_epoch();
     let read_since = dev.then(zfb_build::ssr_read_start);
     let (result, skipped) = if dev {
         zfb_islands::scan_skipping_unparsable(|| seed.scan())
@@ -5501,6 +5538,7 @@ pub(crate) fn run_islands_scan(
             scanned: scanned.clone(),
             skipped: skipped.clone(),
             read_since,
+            tick_epoch,
         });
     }
     (result, skipped, read_since)
