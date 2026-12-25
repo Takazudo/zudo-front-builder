@@ -69,6 +69,24 @@ pub(crate) fn resolve_scratch(
     effective_outdir: &Path,
     selected: Option<&Path>,
 ) -> Result<ScratchLease> {
+    let lease = resolve_scratch_lease(project_root, cfg, effective_outdir, selected)?;
+    // R11: authored-folder walkers never follow a link into what zfb writes.
+    zfb_types::links::register_generated_dirs(
+        lease
+            .layout
+            .written_roots()
+            .into_iter()
+            .chain([resolve_under_root(project_root, effective_outdir)]),
+    );
+    Ok(lease)
+}
+
+fn resolve_scratch_lease(
+    project_root: &Path,
+    cfg: &Config,
+    effective_outdir: &Path,
+    selected: Option<&Path>,
+) -> Result<ScratchLease> {
     let Some(selected) = selected else {
         return Ok(ScratchLease {
             layout: ScratchLayout::default_for(project_root),

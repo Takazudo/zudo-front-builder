@@ -9368,6 +9368,7 @@ fn copy_public_dir(
     // `public/`) are copied as their target; other links are skipped with
     // ZB038. zfb 10.1.0 dropped every link while `zfb dev` served it.
     let link_roots = [project_root, src.as_path()];
+    zfb_types::links::register_generated_dirs([outdir.to_path_buf()]);
     let mut entries = walkdir::WalkDir::new(&src).follow_links(true).into_iter();
     while let Some(entry) = entries.next() {
         let entry = match entry {
@@ -19183,6 +19184,61 @@ mod tests {
         assert!(!outdir.join("loop").exists());
         let codes: Vec<_> = sink.snapshot_sorted().into_iter().map(|d| d.code).collect();
         assert_eq!(codes, ["ZB038", "ZB038", "ZB038"], "{codes:?}");
+    }
+
+    /// A public link into the output folder (or a folder holding it) would
+    /// copy the output into itself; links that point at each other loop.
+    #[cfg(unix)]
+    #[test]
+    fn copy_public_dir_skips_links_to_the_output_and_mutual_links() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempdir().unwrap();
+        let project_root = tmp.path().canonicalize().unwrap().join("proj");
+        let public = project_root.join("public");
+        let outdir = project_root.join("dist");
+        std::fs::create_dir_all(public.join("a")).unwrap();
+        std::fs::create_dir_all(project_root.join("shared/b")).unwrap();
+        std::fs::create_dir_all(&outdir).unwrap();
+        std::fs::write(outdir.join("old.txt"), "old").unwrap();
+        std::fs::write(public.join("a/one.txt"), "one").unwrap();
+        std::fs::write(project_root.join("shared/b/two.txt"), "two").unwrap();
+        symlink("../dist", public.join("to-dist")).unwrap();
+        symlink("..", public.join("to-root")).unwrap();
+        symlink("../../shared/b", public.join("a/l1")).unwrap();
+        symlink("../../public/a", project_root.join("shared/b/l2")).unwrap();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            copy_public_dir(
+                &project_root,
+                &outdir,
+                std::path::Path::new("public"),
+                None,
+                &[],
+            )
+        })
+        .expect("copy must succeed");
+        assert!(outdir.join("a/one.txt").is_file());
+        assert!(outdir.join("a/l1/two.txt").is_file());
+        assert!(!outdir.join("a/l1/l2").exists());
+        assert!(!outdir.join("to-dist").exists());
+        assert!(!outdir.join("to-root").exists());
+        let messages: Vec<_> = sink
+            .snapshot_sorted()
+            .into_iter()
+            .map(|d| format!("{} {}", d.code, d.message))
+            .collect();
+        assert_eq!(messages.len(), 3, "{messages:#?}");
+        assert!(
+            messages.iter().all(|m| m.starts_with("ZB038 ")),
+            "{messages:#?}"
+        );
+        // `to-root` is caught as a loop first; either reason skips it.
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("to-dist") && m.contains("which zfb writes itself")),
+            "{messages:#?}"
+        );
     }
 
     /// With base = "/pj/test/", files land under out_dir/pj/test/.

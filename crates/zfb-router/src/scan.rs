@@ -1105,6 +1105,37 @@ mod tests {
         (out, messages)
     }
 
+    /// Two links that point at each other's folders are walked once.
+    #[cfg(unix)]
+    #[test]
+    fn page_links_that_point_at_each_other_are_walked_once() {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let project = tmp.path().join("proj");
+        let pages = project.join("pages");
+        fs::create_dir_all(pages.join("a")).unwrap();
+        fs::create_dir_all(project.join("shared/b")).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        let page = "export default function P() { return null; }\n";
+        fs::write(pages.join("a/one.tsx"), page).unwrap();
+        fs::write(project.join("shared/b/two.tsx"), page).unwrap();
+        symlink("../../shared/b", pages.join("a/l1")).unwrap();
+        symlink("../../pages/a", project.join("shared/b/l2")).unwrap();
+        let (routes, warnings) = warnings_of(|| scan_pages(&pages).unwrap());
+        let mut sources: Vec<_> = routes
+            .iter()
+            .map(|r| r.source_path.strip_prefix(&pages).unwrap().to_path_buf())
+            .collect();
+        sources.sort();
+        assert_eq!(
+            sources,
+            [PathBuf::from("a/l1/two.tsx"), PathBuf::from("a/one.tsx")]
+        );
+        assert_eq!(warnings.len(), 1, "{warnings:#?}");
+        assert!(warnings[0].contains("points back"), "{warnings:#?}");
+    }
+
     /// R11 (#5277): a page linked from inside the project becomes a route;
     /// a link out of the project, a broken link and a loop are skipped with
     /// ZB038. zfb 10.1.0 skipped every link without a message.

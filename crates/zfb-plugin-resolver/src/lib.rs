@@ -510,16 +510,6 @@ pub fn read_tsconfig_paths(tsconfig_dir: &Path) -> Option<TsConfigPaths> {
     read_tsconfig_paths_file(&tsconfig_dir.join("tsconfig.json"))
 }
 
-/// Read path-mapping resolver inputs from one explicit TypeScript-style
-/// config file.
-///
-/// This is the file-oriented sibling of [`read_tsconfig_paths`]. It accepts
-/// either `tsconfig.json`, `jsconfig.json`, or another config filename used as
-/// a leaf. It follows path/package `extends` values (including arrays) with
-/// TypeScript's later-parent-then-leaf precedence. Callers that already
-/// selected the closest config for a source file use this entry point so a
-/// nested `jsconfig.json` is not accidentally replaced by a more distant
-/// `tsconfig.json`.
 /// R10 (#5277): a `tsconfig.json` that does not parse used to drop every
 /// alias silently; the only symptom was an unresolved `~/...` import. Warn
 /// once per file and process (ZB037), since many readers load it.
@@ -545,6 +535,16 @@ fn warn_unreadable_tsconfig(file: &Path, error: &serde_json::Error) {
     ));
 }
 
+/// Read path-mapping resolver inputs from one explicit TypeScript-style
+/// config file.
+///
+/// This is the file-oriented sibling of [`read_tsconfig_paths`]. It accepts
+/// either `tsconfig.json`, `jsconfig.json`, or another config filename used as
+/// a leaf. It follows path/package `extends` values (including arrays) with
+/// TypeScript's later-parent-then-leaf precedence. Callers that already
+/// selected the closest config for a source file use this entry point so a
+/// nested `jsconfig.json` is not accidentally replaced by a more distant
+/// `tsconfig.json`.
 pub fn read_tsconfig_paths_file(config_file: &Path) -> Option<TsConfigPaths> {
     #[derive(Clone)]
     struct EffectivePaths {

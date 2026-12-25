@@ -644,12 +644,16 @@ pub(crate) fn collect_collection_files(
     let roots: Vec<&Path> = std::iter::once(dir)
         .chain(project_root.as_deref())
         .collect();
-    collect_collection_files_in(dir, &roots, out, skipped_data_files)
+    let mut ancestors = vec![fs::canonicalize(dir)?];
+    collect_collection_files_in(dir, &roots, &mut ancestors, out, skipped_data_files)
 }
 
+/// `ancestors` holds the real paths of the folders being walked, outermost
+/// first, so links that point at each other are caught like in `walkdir`.
 fn collect_collection_files_in(
     dir: &Path,
     roots: &[&Path],
+    ancestors: &mut Vec<PathBuf>,
     out: &mut Vec<PathBuf>,
     skipped_data_files: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
@@ -680,12 +684,17 @@ fn collect_collection_files_in(
             file_type = fs::metadata(&path)?.file_type();
         }
         if file_type.is_dir() {
-            // A linked folder that contains the folder being walked loops.
-            if linked && fs::canonicalize(dir)?.starts_with(fs::canonicalize(&path)?) {
+            let real = fs::canonicalize(&path)?;
+            // A linked folder that is, or contains, a folder being walked loops.
+            if linked && ancestors.iter().any(|walked| walked.starts_with(&real)) {
                 zfb_types::links::warn_skipped_link(&path, &zfb_types::links::LinkVerdict::Loop);
                 continue;
             }
-            collect_collection_files_in(&path, roots, out, skipped_data_files)?;
+            ancestors.push(real);
+            let walked =
+                collect_collection_files_in(&path, roots, ancestors, out, skipped_data_files);
+            ancestors.pop();
+            walked?;
         } else if file_type.is_file() {
             if is_collection_entry(&path) {
                 out.push(path);
@@ -958,6 +967,43 @@ fn collection_and_slug_from_path(file_path: &Path) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two links that point at each other's folders form a loop that the
+    /// "target contains the current folder" check alone misses.
+    #[cfg(unix)]
+    #[test]
+    fn links_that_point_at_each_other_are_walked_once() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("proj");
+        let a = project.join("content/posts/a");
+        let b = project.join("shared/b");
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        fs::write(a.join("one.md"), "# one\n").unwrap();
+        fs::write(b.join("two.md"), "# two\n").unwrap();
+        symlink("../../../shared/b", a.join("l1")).unwrap();
+        symlink("../../content/posts/a", b.join("l2")).unwrap();
+        let posts = project.join("content/posts");
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        let files = zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            collection_entry_files(&posts, &CollectionFilter::default()).unwrap()
+        });
+        let rel: Vec<_> = files
+            .iter()
+            .map(|f| {
+                f.strip_prefix(&posts)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(rel, ["a/l1/two.md", "a/one.md"]);
+        let warnings: Vec<_> = sink.snapshot_sorted();
+        assert_eq!(warnings.len(), 1, "{warnings:#?}");
+        assert!(warnings[0].message.contains("points back"), "{warnings:#?}");
+    }
 
     /// R11 (#5277): content linked from inside the project is walked; links
     /// out of the project, broken links and loops are skipped with ZB038.

@@ -3866,7 +3866,10 @@ fn unknown_config_key_messages(value: &serde_json::Value) -> Vec<String> {
                 ));
             }
         };
-    check("", top, struct_field_names::<Config>());
+    // `$schema` points editors at a JSON schema; it is not a misspelling.
+    let mut top_level_keys = struct_field_names::<Config>().to_vec();
+    top_level_keys.push("$schema");
+    check("", top, &top_level_keys);
     if let Some(markdown) = top.get("markdown").and_then(serde_json::Value::as_object) {
         check(
             "markdown.",
@@ -4199,6 +4202,16 @@ mod tests {
             ]
         );
         assert!(unknown_config_key_messages(&serde_json::json!({"outDir": "dist"})).is_empty());
+        assert!(unknown_config_key_messages(&serde_json::json!({
+            "$schema": "./node_modules/@takazudo/zfb/schema.json",
+            "outDir": "dist"
+        }))
+        .is_empty());
+        assert_eq!(
+            unknown_config_key_messages(&serde_json::json!({"markdown": {"$schema": "x"}})).len(),
+            1,
+            "only the top level takes `$schema`"
+        );
     }
 
     #[test]
