@@ -67,7 +67,7 @@
 //!
 //! ## Tiering
 //!
-//! `#[ignore]`d as `env-gate: wrangler` (workspace-pinned 4.85.0, same
+//! `#[ignore]`d as `env-gate: wrangler` (workspace-pinned 4.177.0, same
 //! pin as `wasm_ssr_adapter_e2e.rs`) — it needs a real `wrangler dev`
 //! process, which is heavier than the `deploy --dry-run` that file uses.
 //! Spawns a real `zfb build`, a real `zfb dev --port 0`, AND a real
@@ -98,7 +98,6 @@ use tokio::net::TcpListener;
 
 use zfb_test_utils::{require_node, zfb_binary, CrossBinaryE2eLock};
 
-use zfb_toolchain_pins::EXPECTED_WRANGLER_VERSION;
 const BOOT_DEADLINE: Duration = Duration::from_secs(90);
 const RESPONSE_DEADLINE: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -278,15 +277,29 @@ fn locate_pinned_wrangler() -> Option<PathBuf> {
     })
 }
 
+/// The exact `wrangler` devDependency in the root `package.json` is the one pin.
+fn pinned_wrangler_version() -> String {
+    let path = workspace_root().join("package.json");
+    let manifest = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let json: serde_json::Value = serde_json::from_str(&manifest)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+    json["devDependencies"]["wrangler"]
+        .as_str()
+        .expect("root package.json pins wrangler in devDependencies")
+        .to_owned()
+}
+
 fn assert_pinned_wrangler_version(wrangler: &Path) {
+    let expected = pinned_wrangler_version();
     let output = Command::new(wrangler)
         .arg("--version")
         .output()
         .unwrap_or_else(|error| panic!("run {} --version: {error}", wrangler.display()));
     let version = String::from_utf8_lossy(&output.stdout);
     assert!(
-        output.status.success() && version.trim() == EXPECTED_WRANGLER_VERSION,
-        "expected workspace-pinned wrangler {EXPECTED_WRANGLER_VERSION}, got status {} / stdout {:?} / stderr {:?}",
+        output.status.success() && version.trim() == expected,
+        "expected workspace-pinned wrangler {expected}, got status {} / stdout {:?} / stderr {:?}",
         output.status,
         version.trim(),
         String::from_utf8_lossy(&output.stderr).trim(),
@@ -548,7 +561,7 @@ fn assert_valid_v4_uuid(uuid: &str, runtime_label: &str) {
 // ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "env-gate: wrangler — workspace-pinned 4.85.0; run cargo test -p zfb --test workerd_parity_e2e -- --ignored"]
+#[ignore = "env-gate: wrangler — workspace-pinned 4.177.0; run cargo test -p zfb --test workerd_parity_e2e -- --ignored"]
 async fn embedded_host_matches_real_workerd_for_supported_rows_and_documented_divergences() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
 

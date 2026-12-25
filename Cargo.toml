@@ -2,7 +2,26 @@
 members = ["crates/*"]
 resolver = "2"
 
+# Shared package metadata. No crate is published to crates.io; the npm packages
+# carry the binaries. rust-version is the oldest toolchain that builds the workspace.
+[workspace.package]
+edition = "2021"
+license = "MIT"
+publish = false
+rust-version = "1.97"
+
+# One place for workspace-wide lints; each crate opts in with `lints.workspace = true`.
+[workspace.lints.rust]
+
 [workspace.dependencies]
+# Shared by many crates; each crate adds the features it needs.
+tokio = "1"
+sha2 = "0.10"
+tracing = "0.1"
+hex = "0.4"
+reqwest = { version = "0.12", default-features = false }
+lol_html = "2.8.1"
+oxc_resolver = "=11.24.3"
 # `serde` feature: unist-shaped Serialize/Deserialize on the mdast tree —
 # needed by the zfb-md-wasm `parseToAst` PROTOTYPE (zfb#1855, epic zfb#1854).
 markdown = { version = "1.0", features = ["serde"] }
@@ -66,8 +85,16 @@ lightningcss = "1.0.0-alpha.72"
 # across crates.
 swc_core = { version = "74" }
 
+# Smaller, faster debug builds: line tables for our crates (enough for panic
+# backtraces with file and line), no debug info for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
-# Strip debug symbols to keep release binaries small (< 25 MB per platform).
+# Strip debug symbols to keep release binaries smaller (they still embed V8).
 # Applied workspace-wide — member crate [profile.release] blocks are ignored
 # by Cargo when a workspace root profile is present.
 strip = "symbols"

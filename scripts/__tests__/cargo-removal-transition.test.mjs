@@ -513,6 +513,32 @@ describe("cargo-removal (#4388) proof", () => {
       message: /zfb-render@0\.0\.0: crates\/zfb-render\/Cargo\.toml does not set publish = false/,
     },
     {
+      name: "an inherited publish the root [workspace.package] does not set",
+      options: {
+        readManifest: manifests((path, text) =>
+          path.endsWith("zfb-render/Cargo.toml")
+            ? text.replace("publish = false\n", "publish.workspace = true\n")
+            : text,
+        ),
+      },
+      message:
+        /zfb-render@0\.0\.0: crates\/zfb-render\/Cargo\.toml inherits publish from a root \[workspace\.package\] that does not set it/,
+    },
+    {
+      name: "an inherited publish that the root sets to true",
+      options: {
+        readManifest: manifests((path, text) =>
+          path === "Cargo.toml"
+            ? text + "\n[workspace.package]\npublish = true\n"
+            : path.endsWith("zfb-render/Cargo.toml")
+              ? text.replace("publish = false\n", "publish.workspace = true\n")
+              : text,
+        ),
+      },
+      message:
+        /zfb-render@0\.0\.0: crates\/zfb-render\/Cargo\.toml inherits a root \[workspace\.package\] publish that is not false/,
+    },
+    {
       name: "an external closure row leaving",
       options: { newClosure: (r) => (r.rows = r.rows.filter((x) => x.name !== "sha2")) },
       message:
@@ -578,6 +604,15 @@ describe("cargo-removal (#4388) proof", () => {
   ])("refuses $name", ({ options, message }) => {
     expect(() => prove(options)).toThrow(message);
     expect(() => prove(options)).toThrow(/^--reason cargo-removal: /);
+  });
+
+  it("accepts a publish inherited from a root [workspace.package] publish = false", () => {
+    const readManifest = manifests((path, text) =>
+      path === "Cargo.toml"
+        ? text + "\n[workspace.package]\npublish = false\n"
+        : text.replace("publish = false\n", "publish.workspace = true\n"),
+    );
+    expect(prove({ readManifest }).newSha).toBe(NEW);
   });
 
   it.each([

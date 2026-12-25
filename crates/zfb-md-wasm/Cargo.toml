@@ -1,8 +1,10 @@
 [package]
 name = "zfb-md-wasm"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb md/mdx → JS / HTML conversion compiled to WebAssembly (wasm32-unknown-unknown) for browser-side dynamic conversion — CMS live preview with parity to zfb's production output."
 
 [lib]
@@ -90,3 +92,6 @@ markdown = { workspace = true, optional = true }
 # transformWasmBindgenGlueToFactory, and that transform fail-closes on a
 # glue-shape change. Review the new glue before moving this pin.
 wasm-bindgen = "=0.2.121"
+
+[lints]
+workspace = true

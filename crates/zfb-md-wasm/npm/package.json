@@ -96,7 +96,7 @@
     "pretest": "node scripts/assert-consumer-artifacts.mjs",
     "prepublishOnly": "pnpm build && pnpm test",
     "test": "pnpm typecheck:consumer && vp test run",
-    "test:watch": "vp test",
+    "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit",
     "typecheck:consumer": "tsc --project test/tsconfig.consumer.json"
   },
@@ -109,7 +109,7 @@
     "@types/node": "^22.0.0",
     "binaryen": "130.0.0",
     "mdast-util-to-hast": "^13.2.2",
-    "miniflare": "4.20260424.0",
+    "miniflare": "5.20261217.1",
     "remark-directive": "^4.0.0",
     "remark-gfm": "^4.0.1",
     "remark-mdx": "^3.1.1",

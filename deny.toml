@@ -36,6 +36,9 @@ feature-depth = 1
 db-path = "$CARGO_HOME/advisory-dbs"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
+# Report unmaintained crates anywhere in the graph. cargo-deny 0.22 narrowed the
+# default to direct workspace dependencies, which stops reporting paste (via v8).
+unmaintained = "all"
 # Accepted exceptions (decided by Takazudo on 2026-10-21, issue #1373): each
 # entry below has no safe upgrade path we control and is an accepted,
 # documented exception rather than pending work. Re-verified on 2026-10-22

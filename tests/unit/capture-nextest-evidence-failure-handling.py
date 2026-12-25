@@ -22,7 +22,7 @@ def block_receipt(stage):
         (pathlib.Path(os.environ['FAKE_OUTPUT']) / 'receipt.json').mkdir(parents=True)
 if sys.argv[1:] == ['nextest', '--version']:
     block_receipt('version')
-    print('cargo-nextest ' + os.environ.get('FAKE_VERSION', '0.9.140'))
+    print('cargo-nextest ' + os.environ.get('FAKE_VERSION', '0.9.154'))
 elif sys.argv[1] == 'metadata':
     print(json.dumps({'workspace_root': os.getcwd(), 'target_directory': os.getcwd() + '/target'}))
 else:

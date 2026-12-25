@@ -114,8 +114,8 @@ export interface ContentSourceInfo {
 
 /** Immutable, revision-bound content view for one build or request. */
 /**
- * Frontmatter type per collection name. Empty by default; `zfb` emits a
- * module augmentation from collection schemas so `list("blog")` is typed:
+ * Frontmatter type per collection name. Empty by default; a project adds a
+ * module augmentation by hand so `list("blog")` is typed:
  *
  * ```ts
  * declare module "@takazudo/zfb/content" {

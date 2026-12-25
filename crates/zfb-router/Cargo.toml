@@ -1,8 +1,10 @@
 [package]
 name = "zfb-router"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb router: scans pages directories and builds a sorted file-based route tree"
 
 [lib]
@@ -12,8 +14,11 @@ zfb-types = { path = "../zfb-types" }
 serde = { workspace = true }
 thiserror = { workspace = true }
 walkdir = { workspace = true }
-tracing = "0.1"
+tracing = { workspace = true }
 
 [dev-dependencies]
 tracing-test = "0.2"
 tempfile = { workspace = true }
+
+[lints]
+workspace = true

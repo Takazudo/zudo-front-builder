@@ -36,35 +36,40 @@ a weekly `drift-net.yml` leg previews the Cloudflare template without a lockfile
 
 ## Audit policy
 
-There are two supply-chain audit lanes:
+There are three supply-chain audit lanes:
 
 - **npm production deps:** PR CI and the weekly [`.github/workflows/security-audit.yml`](./.github/workflows/security-audit.yml)
   workflow run `pnpm audit --prod --audit-level=high`. `high`+ findings fail. `moderate`
   and `low` findings are intentionally informational — track them here and file issues for
   real fixes. "npm audit green" means no high/critical CVEs in production dependency graphs,
   not zero findings.
+- **npm full tree:** the weekly security audit also runs plain `pnpm audit`, development
+  dependencies included and every severity counted. Any finding fails it, so the whole
+  workspace graph stays at zero findings (#5188).
 - **Rust deps:** the weekly security audit also runs `cargo deny check` using
   [`deny.toml`](./deny.toml). The `[advisories]` section is deny-on-finding for known
-  vulnerabilities and yanked crates; licenses, bans, and sources currently report warnings
+  vulnerabilities, yanked crates and unmaintained crates anywhere in the graph
+  (`unmaintained = "all"`; cargo-deny 0.22 otherwise checks only direct dependencies); licenses, bans, and sources currently report warnings
   rather than failing the job. The weekly workflow files or closes a tracking issue when
-  either audit lane changes state.
+  any audit lane changes state.
+
+pnpm also refuses any npm version published less than a day ago (`minimumReleaseAge` in
+`pnpm-workspace.yaml`), including versions already in the lockfile on a frozen install.
+For an urgent fix, exclude only that version there and remove the entry later.
 
 Run the same checks locally with:
 
 ```sh
 pnpm audit --prod --audit-level=high
+pnpm audit
 cargo deny check
 ```
 
 ## Known moderate / low findings
 
 Update this section whenever a non-gated npm finding or warning-only Rust finding is observed.
-Observed with `pnpm audit` on 2026-12-23:
-
-| Package | Severity | Advisories | Status |
-| --- | --- | --- | --- |
-| `happy-dom` 15.11.7 (test-only) | critical, high, moderate | 5, listed in the issue; the last fix is in 21.0.0 | Outside the production graph. Patched versions fail 11 tests ([#5188](https://github.com/Takazudo/zudo-front-builder/issues/5188)). |
-| `esbuild` 0.27.3 (dev-only, through `wrangler` 4.85.0) | low | GHSA-g7r4-m6w7-qqqr, fixed in 0.28.1 | Clears when the `wrangler` pin moves. |
+`pnpm audit` reported no findings on 2026-12-24 after `happy-dom` 21.0.4, `jsdom` 31.3.0,
+`wrangler` 4.177.0 and `miniflare` 5 ([#5188](https://github.com/Takazudo/zudo-front-builder/issues/5188)).
 
 ## Accepted cargo-deny exceptions
 

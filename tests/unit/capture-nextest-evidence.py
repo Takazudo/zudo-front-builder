@@ -13,7 +13,7 @@ HELPER = Path(__file__).resolve().parents[2] / 'scripts/capture-nextest-evidence
 FAKE = '''#!/usr/bin/env python3
 import datetime, json, os, pathlib, sys, uuid
 if sys.argv[1:] == ['nextest', '--version']:
-    print('cargo-nextest ' + os.environ.get('FAKE_VERSION', '0.9.140'))
+    print('cargo-nextest ' + os.environ.get('FAKE_VERSION', '0.9.154'))
 elif sys.argv[1] == 'metadata':
     print(json.dumps({'workspace_root': os.getcwd(), 'target_directory': os.environ.get('CARGO_TARGET_DIR', os.getcwd() + '/target')}))
 else:
@@ -128,6 +128,20 @@ class CaptureTests(unittest.TestCase):
         code, _, _ = self.capture(options=('--tool-config-file', f'first:{first}', '--tool-config-file', f'second:{second}'))
         self.assertEqual(code, 0)
 
+    def test_duplicate_tool_config_does_not_start_child(self):
+        first, second = self.root / 'first.toml', self.root / 'second.toml'
+        first.write_text('[profile.ci.junit]\npath="first.xml"\n')
+        second.write_text('[profile.ci.junit]\npath="second.xml"\n')
+        output = self.root / 'evidence-duplicate'
+        environment = dict(self.env, FAKE_REPORT=str(self.report), FAKE_MODE='valid', FAKE_EXIT='0')
+        result = subprocess.run([sys.executable, str(HELPER), '--cargo', str(self.cargo), '--output', str(output), '--profile', 'ci',
+                                 '--tool-config-file', f'same:{first}', '--tool-config-file', f'same:{second}', '--'],
+                                cwd=self.workspace, env=environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('duplicate tool config for same', result.stderr)
+        self.assertFalse((output / 'receipt.json').exists())
+        self.assertFalse((self.workspace / 'target/child-ran').exists())
+
     def test_sequential_commands_cannot_overwrite_archive(self):
         _, first, _ = self.capture()
         original = (first / 'junit.xml').read_bytes()
@@ -170,7 +184,7 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual(receipt['evidence']['status'], 'captured' if mode == 'valid' else 'missing')
 
     def test_unsupported_inputs_do_not_start_child(self):
-        for options, forwarded, env in [((), ('--no-run',), {}), ((), ('--profile=other',), {}), ((), (), {'FAKE_VERSION': '0.9.141'}), ((), (), {'MIRI_SYSROOT': '/miri'}), ((), (), {'MIRI_SYSROOT': ''})]:
+        for options, forwarded, env in [((), ('--no-run',), {}), ((), ('--profile=other',), {}), ((), (), {'FAKE_VERSION': '0.9.140'}), ((), (), {'MIRI_SYSROOT': '/miri'}), ((), (), {'MIRI_SYSROOT': ''})]:
             with self.subTest(forwarded=forwarded, env=env):
                 code, _, receipt = self.capture(options=options, forwarded=forwarded, env=env)
                 self.assertEqual(code, 2)
