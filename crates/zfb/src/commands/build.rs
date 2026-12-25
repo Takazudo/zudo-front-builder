@@ -1524,11 +1524,8 @@ impl BuildRunner for DefaultRunner {
         };
         // Return Backend::EmbeddedV8 (with the same factory) for the
         // subsequent render_all call.  render_all will create its own fresh
-        // V8 host from the factory; the one in `state` here can then be
-        // dropped cleanly.  The WorkerHandle wraps the state so it is shut
-        // down after render_all finishes — this is belt-and-braces: the
-        // state is only kept alive through the WorkerHandle drop, which runs
-        // after render_all.
+        // V8 host from the factory; the caller drops the WorkerHandle, which
+        // shuts this one down, before rendering.
         let result = Ok((
             expansion,
             Backend::EmbeddedV8 {
@@ -7987,14 +7984,13 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // `eval_deferred_paths` returns `Backend::EmbeddedV8` (with a factory)
     // in both the empty-deferred and non-empty branches; `render_all` always
     // constructs a fresh host from that factory — there is no host reuse.
-    // `_worker_handle` keeps the eval-phase RendererState alive through the
-    // subsequent `render_all` call so its resources (e.g. temp files) are
-    // not dropped prematurely. The `_` prefix suppresses the unused-variable
-    // warning without triggering immediate drop (only `_` alone drops
-    // immediately; `_name` lives to end of scope).
-    let (runtime_expansion, backend, _worker_handle) = runner
+    // The eval-phase host holds a whole isolate with the bundle loaded and
+    // nothing after this point dispatches to it, so it is shut down here
+    // rather than kept alive through `render_all`.
+    let (runtime_expansion, backend, worker_handle) = runner
         .eval_deferred_paths(&still_deferred, &bundler_out, &mut paths_cache)
         .context("runtime paths() evaluation step failed")?;
+    drop(worker_handle);
     bail_on_invalid_paths(&runtime_expansion.invalid)?;
     // R6: every route left here ran its `paths()` and it failed.
     if let Some(diag) =
