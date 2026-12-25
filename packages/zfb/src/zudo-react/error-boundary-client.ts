@@ -204,7 +204,7 @@ export function renderErrorBoundary(
       });
       return [wantedEnd + 1, foundEnd + 1];
     });
-    context.operations.push((map, cleanups) => {
+    context.operations.push((map) => {
       start = map.get(ends[0])!;
       end = map.get(ends[1])!;
       installOwned(current, map, context, "hydrate");

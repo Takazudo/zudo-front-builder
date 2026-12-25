@@ -121,23 +121,6 @@ describe("shared STORAGE_KEY contract", () => {
   it("emitted _worker.js getStorage() and index.ts getCloudflareContext share the same globalThis slot", async () => {
     const dir = await scratch();
 
-    // Resolve the absolute path to this package's index.js so the inner
-    // bundle can import it directly (no bundling required — Node can import
-    // a TypeScript-compiled .js from the repo workspace directly).
-    // We use import.meta.url to locate the package root reliably.
-    const pkgRoot = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
-    // `src/index.ts` compiles to `dist/index.js` but in the workspace
-    // the TypeScript files are imported directly via tsx/ts-node. In vitest
-    // the import resolves via the tsconfig paths configured in vitest.config.ts
-    // — but the inner bundle runs in Node at runtime, not via vitest.
-    //
-    // We write the inner bundle using the SAME inline ALS pattern the
-    // existing cli.test.ts uses, but also call the REAL getCloudflareContext
-    // by embedding the import path to the compiled index.js. Since vitest
-    // runs the tests via tsx the source file at src/index.ts is the one that
-    // gets compiled, so we point to it via the absolute workspace path.
-    const indexPath = join(pkgRoot, "src", "index.ts");
-
     const inputPath = join(dir, "inner.mjs");
     // The inner bundle:
     //   - Imports getCloudflareContext from the real src/index.ts (via tsx
@@ -271,7 +254,7 @@ export default {
     const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined };
     const request = new Request("https://test.example/");
 
-    await runWithCloudflareContext({ env: { KEY: "probe" }, ctx, request }, () => {
+    runWithCloudflareContext({ env: { KEY: "probe" }, ctx, request }, () => {
       // Verify: (a) globalThis slot exists under the wrapper key.
       const g = globalThis as Record<string, unknown>;
       expect(g[wrapperKey]).toBeDefined();

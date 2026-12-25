@@ -47,7 +47,7 @@ export async function readPinnedVersion(siteRoot, name = "@takazudo/zfb") {
 export async function readCarrierLockIntegrity(siteRoot, packageName) {
   const lock = JSON.parse(await readFile(join(siteRoot, "package-lock.json"), "utf8"));
   const entry = lock.packages?.[`node_modules/${packageName}`];
-  if (!entry?.integrity || !/^sha512-/.test(entry.integrity)) {
+  if (!entry?.integrity || !entry.integrity.startsWith("sha512-")) {
     throw new Error(`package-lock.json has no sha512 integrity for ${packageName}`);
   }
   return { version: entry.version, integrity: entry.integrity, resolved: entry.resolved };

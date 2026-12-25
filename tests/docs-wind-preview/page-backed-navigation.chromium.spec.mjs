@@ -50,8 +50,6 @@ async function treeHrefs(side) {
       .evaluateAll((links) => links.map((a) => a.getAttribute("href")))
   ).map(strip);
 }
-// Client transitions update the URL before the sidebar swap settles, so poll.
-const expectTree = (side, hrefs) => expect.poll(() => treeHrefs(side)).toEqual(hrefs);
 function watchErrors(page) {
   const failures = [];
   page.on("pageerror", (error) => failures.push(error.message));

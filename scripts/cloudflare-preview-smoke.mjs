@@ -57,11 +57,13 @@ async function main(argv) {
   const stop = async () => {
     if (exited) return;
     try {
+      // oxlint-disable-next-line typescript/no-unsafe-unary-minus -- spawn succeeded, so pid is set
       process.kill(-child.pid, "SIGTERM");
     } catch {
       return;
     }
     for (let waited = 0; waited < 10_000 && !exited; waited += 200) await sleep(200);
+    // oxlint-disable-next-line typescript/no-unsafe-unary-minus -- spawn succeeded, so pid is set
     if (!exited) process.kill(-child.pid, "SIGKILL");
   };
 

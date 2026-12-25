@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseToAst } from "@takazudo/zfb-md-wasm/parse";
 import en from "./wind-reference-strings/en.mjs";
@@ -26,7 +26,6 @@ import {
   WIND_ENTRY_SLUGS,
 } from "../src/config/navigation-groups.mjs";
 
-const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const EXPECTED = Object.freeze({
   adjacentRoutes: 42,
   adjacentSources: 43,

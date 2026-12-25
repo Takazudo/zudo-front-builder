@@ -34,8 +34,8 @@ overrides:
   # 4.13.26 (#5187). First-party packages/zfb-runtime declares the same range;
   # the published zfb-runtime that docs/ installs still declares ^4.12.25, so
   # this also keeps that path on the patched copy. The caret keeps resolution on
-  # Hono 4, because Hono 5 is a separate migration. Move it together with
-  # HONO_VERSION in crates/zfb/build.rs and the zfb-runtime range.
+  # Hono 4, because Hono 5 is a separate migration. Move it together with the
+  # zfb-runtime range, which crates/zfb/build.rs reads.
   hono: "^4.13.28"
   # Vite+ (#3557): every `vite` in the graph resolves to the Vite+ core alias
   # from the catalog below, so the bundled Vitest and any Vite consumer share

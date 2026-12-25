@@ -859,7 +859,6 @@ async function assertRepresentativeUtilityBehavior(page, testCase) {
     const { frame } = await frameForExample(page, testCase, "top-offset");
     const hostUrl = page.url();
     const scroller = frame.locator(".wind-demo-scroller");
-    const target = frame.locator("#top-target");
     await frame.locator('a[href="#top-target"]').click();
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     const movement = await frame.evaluate(() => {

@@ -27,7 +27,7 @@ export async function measure(fn, { iterations, warmup }) {
     const r = fn();
     if (isThenable(r)) await r;
   }
-  const samples = new Array(iterations);
+  const samples = Array.from({ length: iterations });
   for (let i = 0; i < iterations; i += 1) {
     const t0 = performance.now();
     const r = fn();

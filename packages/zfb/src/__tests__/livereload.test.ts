@@ -101,6 +101,7 @@ function setupLivereloadScript(scriptSrc?: string): LivereloadHarness {
   // sees window (set by happy-dom) and our stubbed WebSocket.
   const code = readFileSync(LIVERELOAD_JS, "utf-8");
   try {
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the client script under test
     new Function(code)();
   } finally {
     window.addEventListener = originalAddEventListener;

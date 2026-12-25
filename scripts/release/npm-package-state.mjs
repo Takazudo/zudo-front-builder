@@ -365,7 +365,7 @@ async function fetchTarball(name, tarball, ctx, trace) {
 }
 
 export async function packageState(name, ctx) {
-  const { version, sourceCommit, verdict, registry, request } = ctx;
+  const { version, sourceCommit, verdict, request } = ctx;
   let read;
   try {
     read = await readVersion(name, version, ctx);

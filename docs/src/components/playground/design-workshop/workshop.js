@@ -337,7 +337,7 @@ export function mountDesignWorkshop(root, options = {}) {
         openExport();
         break;
       case "copy-file":
-        copyFile();
+        void copyFile();
         break;
       case "open-initializer":
         $("#init-seed").value = state.preset;

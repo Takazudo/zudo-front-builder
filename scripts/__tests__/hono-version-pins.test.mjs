@@ -9,20 +9,17 @@ import { describe, expect, it } from "vite-plus/test";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(root, path), "utf8");
 
+// crates/zfb/build.rs embeds X.Y.Z from the runtime's "^X.Y.Z" range.
 function embeddedHonoVersion() {
-  const found = [
-    ...read("crates/zfb/build.rs").matchAll(/^const HONO_VERSION: &str = "([^"]+)";$/gm),
-  ];
-  expect(found, "crates/zfb/build.rs must declare exactly one HONO_VERSION").toHaveLength(1);
-  return found[0][1];
+  const range = JSON.parse(read("packages/zfb-runtime/package.json")).dependencies.hono;
+  expect(range, "packages/zfb-runtime must declare hono as ^X.Y.Z").toMatch(/^\^\d+\.\d+\.\d+$/);
+  return range.slice(1);
 }
 
 describe("Hono version pins", () => {
   it("keeps every Hono pin in the repository on the embedded version", () => {
     const version = embeddedHonoVersion();
-    expect(JSON.parse(read("packages/zfb-runtime/package.json")).dependencies.hono).toBe(
-      "^" + version,
-    );
+    expect(read("crates/zfb/build.rs")).not.toMatch(/HONO_VERSION|\b4\.\d+\.\d+\b/);
     expect(read("pnpm-workspace.yaml")).toContain(`\n  hono: "^${version}"\n`);
     expect([...read("pnpm-lock.yaml").matchAll(/^ {2}hono@([^:]+):$/gm)].map((m) => m[1])).toEqual([
       version,

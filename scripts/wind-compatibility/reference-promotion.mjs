@@ -45,7 +45,7 @@ export async function validateAssessment(assessment, plan, cache) {
   for (const capture of assessment.captures) {
     if (
       capture.cacheFile !== `response-${capture.sha256}` ||
-      !/^https:\/\//.test(capture.url ?? "") ||
+      !String(capture.url ?? "").startsWith("https://") ||
       capture.bytes <= 0 ||
       !capture.contentType ||
       sha256(await readFile(await outsideCheckout(resolve(cache, capture.cacheFile)))) !==

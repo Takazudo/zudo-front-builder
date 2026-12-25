@@ -455,7 +455,7 @@ export default {
     let assetsCalls = 0;
     const env = {
       ASSETS: {
-        fetch: async (req: Request) => {
+        fetch: async () => {
           assetsCalls += 1;
           // Simulate the SSG output for /docs/getting-started/.
           return new Response(

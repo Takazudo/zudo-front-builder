@@ -51,6 +51,7 @@
 // If a real zfb project bundle surfaces a missing API,
 // fix it here, not at the call site.
 
+// oxlint-disable-next-line no-shadow-restricted-names -- receives the host global object
 (function installWebPolyfills(globalThis) {
   // ---- Headers ---------------------------------------------------
   //

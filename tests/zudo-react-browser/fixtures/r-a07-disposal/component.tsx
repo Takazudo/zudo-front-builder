@@ -53,7 +53,7 @@ export default function DisposalProbe(props: { variant?: string }) {
   const doubled = computed(() => widget.value.value * 2);
   const ref: Ref<HTMLButtonElement> = { current: null };
   scope.effect(() => {
-    doubled.value;
+    void doubled.value;
     widget.effectRuns++;
     return () => widget.effectCleanups++;
   });

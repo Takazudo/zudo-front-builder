@@ -45,7 +45,7 @@ const PREDICATE_CLASSIFIED_STEMS = new Set(["version_stamp"]);
 
 function integrationTestSources() {
   return readdirSync(ZFB_TESTS_DIR)
-    .filter((entry) => /\.rs$/.test(entry))
+    .filter((entry) => entry.endsWith(".rs"))
     .map((entry) => ({
       stem: entry.slice(0, -".rs".length),
       source: readFileSync(join(ZFB_TESTS_DIR, entry), "utf8"),

@@ -151,7 +151,7 @@ export function swapHeadElements(doc: Document) {
       if ((import.meta as any).env?.DEV && el instanceof HTMLStyleElement) {
         // In DEV mode, keep updated Vue scoped styles for later reuse
         const viteDevId = vueScopedStyleId(el);
-        viteDevId && knownVueScopedStyles.set(viteDevId, el);
+        if (viteDevId) knownVueScopedStyles.set(viteDevId, el);
       }
       // If the element does not exist in the new document, remove the element from current the head.
       el.remove();

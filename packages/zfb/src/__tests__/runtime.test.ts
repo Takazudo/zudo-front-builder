@@ -219,7 +219,7 @@ describe("scheduleHydrate", () => {
         /** Simulate a media-query change event. */
         dispatchChange(newMatches: boolean) {
           const evt = { matches: newMatches } as MediaQueryListEvent;
-          for (const l of [...listeners]) l(evt);
+          for (const l of Array.from(listeners)) l(evt);
         },
         listenerCount() {
           return listeners.length;
@@ -348,7 +348,7 @@ describe("scheduleHydrate", () => {
           if (i !== -1) listeners.splice(i, 1);
         }),
         dispatchChange(m: boolean) {
-          for (const l of [...listeners]) l({ matches: m } as MediaQueryListEvent);
+          for (const l of Array.from(listeners)) l({ matches: m } as MediaQueryListEvent);
         },
       };
       vi.stubGlobal(
@@ -378,7 +378,7 @@ describe("scheduleHydrate", () => {
           if (i !== -1) listeners.splice(i, 1);
         }),
         dispatchChange(m: boolean) {
-          for (const l of [...listeners]) l({ matches: m } as MediaQueryListEvent);
+          for (const l of Array.from(listeners)) l({ matches: m } as MediaQueryListEvent);
         },
       };
       vi.stubGlobal(
