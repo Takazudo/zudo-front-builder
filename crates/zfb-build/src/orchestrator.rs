@@ -76,6 +76,11 @@ trait DynamicWatchRegistrar: Send + 'static {
 
     /// Roots below which no skip name is suppressed.
     fn set_recursive_dir_unfiltered_roots(&mut self, _roots: BTreeSet<PathBuf>) {}
+
+    /// Boot roots armed since start or re-armed after a replacement.
+    fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 impl DynamicWatchRegistrar for Watcher {
@@ -101,6 +106,10 @@ impl DynamicWatchRegistrar for Watcher {
 
     fn set_recursive_dir_unfiltered_roots(&mut self, roots: BTreeSet<PathBuf>) {
         Watcher::set_recursive_dir_unfiltered_roots(self, roots)
+    }
+
+    fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
+        Watcher::refresh_boot_roots(self)
     }
 }
 
@@ -252,6 +261,33 @@ fn unobserved_dependency_edits(
 /// [`unobserved_dependency_edits`] limited to the directories or files a registration
 /// call just started watching: every other dependency was already covered,
 /// so its edits arrived as ordinary events.
+/// R4 (#5279): a boot root that appeared or was replaced while unwatched
+/// (a branch switch, a folder created after `zfb dev` started) may hold any
+/// files, none of which produced an event. Report each as created so the
+/// next tick discovers and re-renders them. zfb 10.1.0 kept serving the old
+/// pages and never saw a collection folder created after start.
+fn changes_in_armed_boot_roots(roots: &[PathBuf]) -> Vec<Change> {
+    let mut changes = Vec::new();
+    for root in roots {
+        let entries = walkdir::WalkDir::new(root)
+            .into_iter()
+            .filter_entry(|entry| {
+                entry.depth() == 0
+                    || !entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(|name| name.starts_with('.') || name == "node_modules")
+            })
+            .filter_map(Result::ok);
+        for entry in entries {
+            if entry.file_type().is_file() {
+                changes.push(Change::new(entry.into_path(), ChangeKind::Created));
+            }
+        }
+    }
+    changes
+}
+
 fn unobserved_edits_under(policy: &GranularityPolicy, newly_watched: &[PathBuf]) -> Vec<Change> {
     if newly_watched.is_empty() {
         return Vec::new();
@@ -2714,6 +2750,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             &self.config.css_mirror_skip_dir_names,
         );
         pending.extend(unobserved_edits_under(&self.config.policy, &newly_watched));
+        pending.extend(changes_in_armed_boot_roots(&watcher.refresh_boot_roots()));
 
         // Process-test rendezvous after boot publication and watch registration.
         // The channel can accept real deliveries, but no tick can inspect the
@@ -2942,6 +2979,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 &this.config.css_mirror_skip_dir_names,
             );
             pending = unobserved_edits_under(&this.config.policy, &newly_watched);
+            pending.extend(changes_in_armed_boot_roots(&watcher.refresh_boot_roots()));
             match result {
                 Ok(Some(outcome)) => on_outcome(&outcome),
                 Ok(None) => {
@@ -3013,6 +3051,35 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
     use zfb_graph::{DepKind, PageDeps, PageId};
+
+    /// R4 (#5279): every file of a boot root armed late is reported as
+    /// created, except hidden folders and `node_modules`.
+    #[test]
+    fn an_armed_boot_root_reports_its_files_as_created() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pages = tmp.path().join("pages");
+        std::fs::create_dir_all(pages.join("blog")).unwrap();
+        std::fs::create_dir_all(pages.join(".git")).unwrap();
+        std::fs::create_dir_all(pages.join("node_modules/x")).unwrap();
+        std::fs::write(pages.join("index.tsx"), "").unwrap();
+        std::fs::write(pages.join("blog/post.tsx"), "").unwrap();
+        std::fs::write(pages.join(".git/HEAD"), "").unwrap();
+        std::fs::write(pages.join("node_modules/x/index.js"), "").unwrap();
+        let mut changes: Vec<(PathBuf, ChangeKind)> =
+            changes_in_armed_boot_roots(std::slice::from_ref(&pages))
+                .into_iter()
+                .map(|change| (change.path, change.kind))
+                .collect();
+        changes.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            changes,
+            vec![
+                (pages.join("blog/post.tsx"), ChangeKind::Created),
+                (pages.join("index.tsx"), ChangeKind::Created),
+            ]
+        );
+        assert!(changes_in_armed_boot_roots(&[]).is_empty());
+    }
 
     #[test]
     fn bundle_gate_skips_prior_article_tick_and_requires_requested_intake_alone() {

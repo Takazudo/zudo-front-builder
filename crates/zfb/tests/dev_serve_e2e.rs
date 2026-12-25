@@ -2082,3 +2082,126 @@ async fn dev_e2e_atomic_save_keeps_content_fast_path() {
         ),
     }
 }
+
+// ---------------------------------------------------------------------------
+// R4 (#5279): folders that are replaced or appear after `zfb dev` started.
+// zfb 10.1.0 watched each source folder once: after `pages/` was removed and
+// recreated (a `git switch`), an edit was never seen and the old page stayed;
+// a collection folder created after start was never watched. Each test edits
+// once and polls the served page.
+// ---------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_recreated_pages_folder_is_watched_again() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        write_marker_page(&root.join("pages/r4.tsx"), "R4-FIRST-MARKER", false);
+    });
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return;
+        };
+        let url = format!("{base}/r4");
+        poll_until_contains(
+            &client,
+            &url,
+            "R4-FIRST-MARKER",
+            SCENARIO_DEADLINE,
+            "boot",
+            &session,
+        )
+        .await;
+
+        // Remove pages/ and recreate it with the same files, as a branch
+        // switch does, then edit one page once.
+        let pages = session.root.join("pages");
+        let away = session.root.join("pages-before-switch");
+        fs::rename(&pages, &away).expect("move pages away");
+        copy_dir(&away, &pages).expect("recreate pages");
+        write_marker_page(&pages.join("r4.tsx"), "R4-SECOND-MARKER", false);
+
+        poll_until_contains(
+            &client,
+            &url,
+            "R4-SECOND-MARKER",
+            SCENARIO_DEADLINE,
+            "edit after pages/ was recreated",
+            &session,
+        )
+        .await;
+    };
+    if tokio::time::timeout(OVERALL_DEADLINE_SHORT, body)
+        .await
+        .is_err()
+    {
+        panic!(
+            "[watchdog] recreated pages/ test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_collection_folder_created_after_start_is_watched() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    // A second collection whose folder does not exist yet; the fixture's
+    // own `content/posts` stays for the watcher handshake.
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        fs::write(
+            root.join("zfb.config.json"),
+            r#"{"collections":[{"name":"posts","path":"content/posts"},{"name":"notes","path":"notes/all"}]}"#,
+        )
+        .expect("write config");
+        fs::write(
+            root.join("pages/notes-list.tsx"),
+            "import type { StaticPropsContext } from \"@takazudo/zfb/content\";\n\
+             export async function getStaticProps({ content }: StaticPropsContext) {\n\
+             \x20 const notes = await content.list<\"notes\", { title: string }>(\"notes\");\n\
+             \x20 return { props: { titles: notes.map((n) => n.data.title) } };\n\
+             }\n\
+             export default function Page({ titles }: { titles: string[] }) {\n\
+             \x20 return <html><body><ul>{titles.map((t) => <li>{t}</li>)}</ul></body></html>;\n\
+             }\n",
+        )
+        .expect("write notes list page");
+    });
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return;
+        };
+        let notes = session.root.join("notes/all");
+        fs::create_dir_all(&notes).expect("create notes/all");
+        fs::write(
+            notes.join("late.md"),
+            "---\ntitle: R4 Late Note Marker\n---\n\nbody\n",
+        )
+        .expect("write late note");
+
+        poll_until_contains(
+            &client,
+            &format!("{base}/notes-list"),
+            "R4 Late Note Marker",
+            SCENARIO_DEADLINE,
+            "entry in a collection folder created after start",
+            &session,
+        )
+        .await;
+    };
+    if tokio::time::timeout(OVERALL_DEADLINE_SHORT, body)
+        .await
+        .is_err()
+    {
+        panic!(
+            "[watchdog] late collection folder test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        );
+    }
+}
