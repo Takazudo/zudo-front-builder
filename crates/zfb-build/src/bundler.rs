@@ -15515,6 +15515,17 @@ fn route_path_under_pages(source_path: &Path) -> String {
 static REPORTED_PAGE_ERRORS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
     std::sync::Mutex::new(BTreeMap::new());
 
+/// `zfb dev` (#5327): the syntax error the SSR bundle would hit in a script
+/// page, with the bundle's loaders (`extra_loader_args`, as in
+/// [`BundlerInput::extra_loader_args`]). Steps that read every page before
+/// the bundle (the islands scanner) leave such a page out instead of
+/// failing; the bundle stands it in for an error module and reports it.
+pub fn dev_page_syntax_error(page: &Path, extra_loader_args: &[String]) -> Option<String> {
+    let loaders = ssr_loaders_with(extra_loader_args).ok()?;
+    let source = fs::read_to_string(page).ok()?;
+    zfb_bundler::script_syntax_error(page, &source, &loaders)
+}
+
 /// `zfb dev` (#5327): the error a page is standing in for an error module
 /// with, until it compiles again. A broken dynamic page has no `paths()`,
 /// so the dev route expansion leaves it out instead of failing every route.
@@ -16752,11 +16763,15 @@ fn ssr_bundle_request(
 /// `bundle.loaders` config ([`BundlerInput::extra_loader_args`]), later
 /// entries winning per extension.
 fn ssr_loaders(input: &BundlerInput) -> Result<Vec<(String, Loader)>> {
+    ssr_loaders_with(&input.extra_loader_args)
+}
+
+fn ssr_loaders_with(extra_loader_args: &[String]) -> Result<Vec<(String, Loader)>> {
     let mut loaders = BTreeMap::new();
     for (ext, loader) in SSR_LOADERS {
         loaders.insert(ext.to_string(), *loader);
     }
-    for arg in &input.extra_loader_args {
+    for arg in extra_loader_args {
         let (ext, loader) = parse_loader_arg(arg)?;
         loaders.insert(ext, loader);
     }

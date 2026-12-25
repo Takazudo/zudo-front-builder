@@ -63,7 +63,22 @@ const FIXED_PAGE: &str =
 const HALF_ENTRY: &str = "---\ntitle: Half\n\nno closing line yet\n";
 
 fn about(marker: &str) -> String {
-    format!("export default function About() {{ return <html><body>{marker}</body></html>; }}\n")
+    format!(
+        "import {{ Island }} from \"@takazudo/zfb\";\n\
+         import {{ Probe }} from \"../components/probe\";\n\
+         export default function About() {{ return <html><head><title>about</title></head>\
+         <body>{marker}<Island when=\"load\"><Probe /></Island></body></html>; }}\n"
+    )
+}
+
+const PROBE: &str = "\"use client\";\nexport function Probe() { return <button>probe</button>; }\n";
+
+/// The other pages keep their islands while one page is broken.
+fn assert_island_script(body: &str) {
+    assert!(
+        body.contains("<script type=\"module\""),
+        "no islands script: {body}"
+    );
 }
 
 fn post(title: &str) -> String {
@@ -78,6 +93,8 @@ fn project() -> tempfile::TempDir {
     fs::write(root.join("zfb.config.json"), CONFIG).unwrap();
     fs::write(root.join("pages/index.tsx"), INDEX).unwrap();
     fs::write(root.join("pages/posts/[slug].tsx"), POST).unwrap();
+    fs::create_dir_all(root.join("components")).unwrap();
+    fs::write(root.join("components/probe.tsx"), PROBE).unwrap();
     fs::write(root.join("pages/about.tsx"), about("ABOUT_V1")).unwrap();
     fs::write(root.join("content/posts/a.md"), post("Alpha")).unwrap();
     fs::write(root.join("content/posts/b.md"), post("Beta")).unwrap();
@@ -260,6 +277,7 @@ fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
     fs::write(root.join("pages/about.tsx"), about("ABOUT_V2")).unwrap();
     let (_, body) = poll(port, "/about", |_, body| body.contains("ABOUT_V2"));
     assert!(body.contains("ABOUT_V2"), "{body}\n{}", server.logs());
+    assert_island_script(&body);
     fs::write(root.join("content/posts/a.md"), post("Alpha two")).unwrap();
     let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha two"));
     assert!(body.contains("POST:Alpha two"), "{body}\n{}", server.logs());
@@ -312,6 +330,7 @@ fn a_broken_dynamic_or_server_rendered_page_at_boot_leaves_the_rest_served() {
     assert!(body.contains("POST:Alpha"), "{body}");
     let (status, body) = get(port, "/about", "text/html");
     assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert_island_script(&body);
     let (status, body) = get(port, "/docs/one", "text/html");
     assert_eq!(status, 404, "{body}\n{}", server.logs());
     let (status, body) = get(port, "/live", "text/html");

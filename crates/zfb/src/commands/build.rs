@@ -5152,6 +5152,22 @@ pub(crate) fn page_tree_entries(pages: &Path) -> impl Iterator<Item = walkdir::D
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The pages the dev SSR bundle can parse (#5327); the others stand in for
+/// error modules there and are left out of the islands scans.
+pub(crate) fn dev_parsable_pages(
+    pages: Vec<PathBuf>,
+    bundle_config: Option<&crate::config::BundleConfig>,
+) -> Vec<PathBuf> {
+    let loader_args: Vec<String> = crate::config::resolve_bundle_loaders(bundle_config)
+        .into_iter()
+        .map(|(extension, loader)| format!("--loader:{extension}={loader}"))
+        .collect();
+    pages
+        .into_iter()
+        .filter(|page| zfb_build::bundler::dev_page_syntax_error(page, &loader_args).is_none())
+        .collect()
+}
+
 pub(crate) fn prepare_default_islands_payload(
     project_root: &Path,
     user_pages_dir: &Path,
@@ -5195,6 +5211,11 @@ pub(crate) fn prepare_default_islands_payload(
                 }
             }
         }
+    }
+    // #5327: in `zfb dev`, a page with a syntax error must not drop every
+    // page's islands; the SSR bundle reports it and serves its error.
+    if bundle_mode == zfb_islands::BundleMode::Development {
+        entries = dev_parsable_pages(entries, bundle_config);
     }
     // Seed package-route boundaries from each route's REAL entrypoint (codex
     // P1). The entrypoint's own relative imports resolve against its real
