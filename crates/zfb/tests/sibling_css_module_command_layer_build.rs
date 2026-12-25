@@ -973,7 +973,7 @@ export default function HomePage() {
 /// build`, proving the tsconfig-claimed mirror root reaches the wind source
 /// plan as well as CSS Modules discovery.
 #[test]
-#[ignore = "heavy: run with --ignored — spawns a real zfb build/dev e2e (native Rolldown + V8)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown)"]
 fn sibling_only_utility_class_reaches_wind_source_scan_and_is_emitted() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let (project, _nm_handle) = write_utility_only_sibling_fixture(tmp.path());
@@ -1051,7 +1051,7 @@ fn write_utility_only_sibling_fixture_with_generated_dir_leak(
 /// the authored sibling class remains present. The paired assertions prevent
 /// a false pass caused by excluding the entire mirror root.
 #[test]
-#[ignore = "heavy: run with --ignored — spawns a real zfb build/dev e2e (native Rolldown + V8)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown)"]
 fn sibling_generated_dir_utility_class_is_excluded_from_wind_source_scan() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let (project, _nm_handle) =

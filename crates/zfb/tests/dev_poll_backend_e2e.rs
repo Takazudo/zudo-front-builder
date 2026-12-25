@@ -371,7 +371,7 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path)
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("dev_poll_backend_e2e", &combined) {
                 eprintln!(
                     "[poll_backend_e2e] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping test.\n{}",

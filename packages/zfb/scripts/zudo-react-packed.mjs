@@ -185,7 +185,7 @@ function checkTypes(directory) {
 // Bundles a JSX consumer against the packed (or symlinked source) package for the neutral and
 // browser platforms with the pinned dev-only Rolldown, so the JSX import source resolves from the
 // package itself. Any warning (an unresolved import included) fails the probe. Rolldown is a root
-// devDependency, not a packages/zfb one, so the island-size lock fingerprint's importers stay put.
+// devDependency, not a packages/zfb one.
 async function bundlerProbe(directory, kind, packageRoot) {
   const { rolldown } = await import("rolldown");
   const entry = join(directory, "probe.tsx");

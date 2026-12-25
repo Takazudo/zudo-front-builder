@@ -210,7 +210,7 @@ async fn dev_serves_wasm_importing_ssr_route() {
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path)
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("wasm_ssr_dev_smoke_e2e", &combined) {
                 eprintln!(
                     "[wasm_ssr_dev_smoke_e2e] `zfb dev` exited with a known environment \\
                      gate; skipping.\n{}",

@@ -322,7 +322,7 @@ jobs:
       # two plus this workflow's two matrix legs — it missed exam.yml, which
       # also calls Swatinem/rust-cache (`grep -rn "Swatinem/rust-cache"
       # .github/workflows/` — 5 call sites today). The real, current count of
-      # distinct cache families is FIVE: health.yml's `health` job
+      # distinct cache families is FIVE: health.yml's `health-rust` job
       # (V8-enabled) and exam.yml's `quarantine-heavy` job now deliberately
       # SHARE one family via a common `shared-key` (both run the identical
       # `cargo build --workspace --all-targets`, so the target/ tree really is
@@ -344,6 +344,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ env.BUILD_BINARY == 'true' }}
         with:
+          # Only main saves (#5259): PR-scoped saves of ~1-1.7 GB each evicted
+          # main's caches from the 10 GB budget; PRs restore main's cache.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prefix-key: "v3-zfb-smoke-${{ matrix.platform.target }}"
 
       # Install cross-rs for both legs (same as release.yml). cross wraps cargo

@@ -86,7 +86,7 @@ fn getstaticprops_collection_appears_in_rendered_html() {
     // Skip gracefully when the embedded runtime is unavailable (e.g. build
     // was done without the direct-v8 feature, or in a stripped CI image).
     if !output.status.success() {
-        if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+        if zfb_test_utils::skip_if_v8_off("content_snapshot_no_deferred", &combined) {
             eprintln!(
                 "[content_snapshot_no_deferred] zfb build exited non-zero with \
                  a known-skip indicator; skipping test.\n\
@@ -156,7 +156,7 @@ fn build_timing_opt_in_reports_snapshot_and_bundler_phase_starts() {
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     if !output.status.success()
-        && (stderr.contains("direct-v8 = off") || stderr.contains("no esbuild"))
+        && zfb_test_utils::skip_if_v8_off("content_snapshot_no_deferred", &stderr)
     {
         eprintln!(
             "[content_snapshot_no_deferred] timed zfb build exited non-zero with \

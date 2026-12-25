@@ -18,7 +18,7 @@ fn build(root: &Path, args: &[&str]) -> Option<Output> {
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() && stderr.contains("direct-v8 = off") {
+    if !output.status.success() && zfb_test_utils::skip_if_v8_off("build_warnings_json", &stderr) {
         return None;
     }
     Some(output)
@@ -164,11 +164,7 @@ fn plugin_final_log_lines_and_unwritable_destination() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     page(root);
-    if !Command::new("node")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-    {
+    if !zfb_test_utils::require_node("build_warnings_json") {
         return;
     }
     fs::write(

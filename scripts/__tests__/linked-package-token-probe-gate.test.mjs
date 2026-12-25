@@ -337,6 +337,12 @@ describe("health.yml Chromium install (#4200)", () => {
     // Two separate helper invocations: the early Chromium stage and the
     // later Wind stage keep independent outcomes and receipts.
     expect(stepBlock("name: Install profile browser engines")).toContain(
+      "node scripts/install-playwright-linux.mjs --label health-wind-chromium --engines chromium ",
+    );
+    // The full three-engine lane runs in wind-full.yml on main (#5259 K11).
+    expect(
+      readFileSync(new URL("../../.github/workflows/wind-full.yml", import.meta.url), "utf8"),
+    ).toContain(
       "node scripts/install-playwright-linux.mjs --label health-wind-full --engines chromium,firefox,webkit",
     );
     expect(chromium).toMatch(

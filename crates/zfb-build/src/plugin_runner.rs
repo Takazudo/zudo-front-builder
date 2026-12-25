@@ -1914,22 +1914,9 @@ mod tests {
         format!("file://{abs}")
     }
 
-    fn host_node_available() -> bool {
-        // Best-effort detection — we can't run the full host without a
-        // real `node` binary on PATH. CI may or may not have one.
-        std::process::Command::new("node")
-            .arg("--version")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-
     #[tokio::test]
     async fn host_spawns_and_shuts_down_with_zero_plugins() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let host = PluginHost::spawn(Vec::new(), None)
@@ -1940,8 +1927,7 @@ mod tests {
 
     #[tokio::test]
     async fn host_runs_pre_and_post_build_for_a_local_plugin() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2002,8 +1988,7 @@ mod tests {
     /// flag; other tests in this binary only ever gain measurements from it.
     #[tokio::test]
     async fn hook_timings_add_up_modules_that_declare_the_same_name() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2040,8 +2025,7 @@ mod tests {
 
     #[tokio::test]
     async fn host_propagates_plugin_throws_as_plugin_error() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2100,8 +2084,7 @@ mod tests {
         // implementing all three hooks goes through `init`, both
         // build hooks, and one dev-middleware round-trip — confirming
         // the host multiplexes the kinds correctly on one process.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2181,8 +2164,7 @@ mod tests {
 
     #[tokio::test]
     async fn host_dev_middleware_register_and_invoke_round_trip() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2259,8 +2241,7 @@ mod tests {
         // and the `previewRegister`/`previewInvoke` message kinds
         // (#1542) — proves the preview path is a genuine end-to-end
         // mirror of the dev path, not a stub.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2339,8 +2320,7 @@ mod tests {
         // invoke-time isolation: a handler_id minted by one hook must
         // fail (not cross-dispatch) when passed to the other hook's
         // invoke method.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2434,8 +2414,7 @@ mod tests {
 
     #[tokio::test]
     async fn setup_hook_collects_alias_virtual_module_and_inject_route_in_dev() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2539,8 +2518,7 @@ mod tests {
         // #2167: `addVirtualModule`'s optional third arg `{ watchFiles }`
         // must survive the host -> Rust wire hop into
         // `VirtualModuleEntry::watch_files`.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2598,8 +2576,7 @@ mod tests {
         // rejected rather than silently accepted and later
         // misinterpreted by a dev-server watcher with no defined base
         // directory to resolve it against.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2655,8 +2632,7 @@ mod tests {
         // a deliberate validation tightening (previously silently inert
         // — issue #2367 confirms nothing could ever have relied on it
         // working), not a behavior change plugins could depend on.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2741,8 +2717,7 @@ mod tests {
     async fn setup_hook_virtual_module_watch_directories_round_trip_and_copy() {
         // #4894: declarations cross the wire intact, and mutating the
         // caller's objects after registration changes nothing.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2793,8 +2768,7 @@ mod tests {
     #[tokio::test]
     async fn setup_hook_virtual_module_rejects_invalid_watch_directories() {
         // #4894: every rejected shape names `watchDirectories` and the reason.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -2894,8 +2868,7 @@ mod tests {
         // "message":...}}` line — not a raw, unparseable line that would
         // fall into the Rust side's parse-failure warning path — and that
         // `plugin` correctly names the emitting plugin.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3027,8 +3000,7 @@ mod tests {
         // through the JS host (it contributes a package-owned build
         // route), replacing the pre-#1193 dev-only hard error. The
         // optional `{ prerender }` arg threads through to the registry.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3087,8 +3059,7 @@ mod tests {
         // package may register `injectRoute("/")` in either mode. This host
         // test pins registration acceptance only; downstream route selection
         // gives a matching user `pages/index` precedence in both modes.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3159,8 +3130,7 @@ mod tests {
 
     #[tokio::test]
     async fn setup_hook_detects_alias_conflicts_across_plugins() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3227,8 +3197,7 @@ mod tests {
 
     #[tokio::test]
     async fn setup_hook_silent_when_plugin_has_no_setup() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3276,8 +3245,7 @@ mod tests {
         // markdown surfaces are deliberately closed in v1. Test by
         // checking the ctx from a plugin's `setup` and asserting the
         // forbidden names are `undefined`.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3338,8 +3306,7 @@ mod tests {
         // "preview"` — same wire kind as build/dev, distinguished only
         // by the new `SetupCommand::Preview` variant — so plugin-side
         // state init runs under preview too.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3410,8 +3377,7 @@ mod tests {
         // `run_pre_build` — this test locks that in behaviourally: a
         // plugin's `preBuild` hook writes a marker file, and driving
         // ONLY the preview-side lifecycle must never touch it.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3477,8 +3443,7 @@ mod tests {
     /// `ctx.routes === undefined`. Covers the core acceptance criterion.
     #[tokio::test]
     async fn post_build_ctx_carries_routes_manifest_pre_build_does_not() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3576,8 +3541,7 @@ mod tests {
     /// surface as string arrays (#262 AC).
     #[tokio::test]
     async fn post_build_route_manifest_dynamic_and_catchall_params() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -3707,8 +3671,7 @@ mod tests {
     /// `r.prerender !== false` to enumerate only on-disk URLs.
     #[tokio::test]
     async fn post_build_route_manifest_preserves_prerender_field() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -4165,8 +4128,7 @@ mod tests {
     /// the join removed whenever the line happened to arrive early anyway.
     #[tokio::test]
     async fn shutdown_joins_the_stderr_reader_that_drains_final_hook_writes() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -4429,8 +4391,7 @@ mod tests {
         // laziness gate itself, not merely that bundling happened to be
         // skipped. The plain-`import()` path is exercised with zero
         // compiler involvement, byte-identical to before this wiring.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -4473,8 +4434,7 @@ mod tests {
         // `mjs_plugin_never_starts_a_compiler_worker` so this test also
         // independently re-confirms bundling never runs for a `.mjs`
         // entry.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -4567,8 +4527,7 @@ mod tests {
         // `plugin-host.mjs`'s per-registration `plugins` array). The `.ts`
         // counterpart below (`duplicate_ts_plugin_specs_share_one_staged_bundle_and_evaluate_once_through_real_host`)
         // asserts the bundling path now matches this exact baseline.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -4623,8 +4582,7 @@ mod tests {
     #[tokio::test]
     #[cfg(unix)]
     async fn traced_init_reaps_stalled_child_and_keeps_success_compatible() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -4730,8 +4688,7 @@ mod tests {
     /// zfb never creates the directory itself.
     #[tokio::test]
     async fn every_hook_context_carries_scratch_dir_and_zfb_does_not_create_it() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         for layout_kind in ["default", "session"] {

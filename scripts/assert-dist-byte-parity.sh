@@ -11,8 +11,8 @@ set -euo pipefail
 # same bytes (issue #4231: the islands root must be content-addressable, so
 # package location and install mode must not leak into it).
 #
-# Raw bytes only — never the island-size normalizer, which deliberately
-# erases the build token and so cannot prove token equality.
+# Raw bytes only: a normalizer that erased the build token could not prove
+# token equality.
 #
 # Usage:
 #   scripts/assert-dist-byte-parity.sh [--require <glob>]... <dist-a> <dist-b>

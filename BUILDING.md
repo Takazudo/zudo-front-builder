@@ -100,7 +100,7 @@ cargo build --locked -p zfb --bin zfb
 - The ICU 77 data is vendored at `crates/zfb-js-host/icu/icudtl.dat` and embedded at compile time; no environment variable or download is needed. `python3 prototypes/direct-v8/prepare-icu.py --verify` checks it against the pin; [`icu/README.md`](crates/zfb-js-host/icu/README.md) has the refresh rule.
 - Run these builds through the heavy guard like any other V8 build.
 
-The CI lane [`.github/workflows/direct-v8.yml`](./.github/workflows/direct-v8.yml) runs only when a PR carries the `direct-v8` or `native-default` label, or on manual dispatch. It records native rows on Linux x64, Linux arm64 and Windows x64 and is never a required check. Darwin rows need a Mac and are not run there.
+`windows-lib-tests.yml` runs the Windows native rows on every PR that touches the Rust or package sources; it is not a required check. The other native rows, and the Darwin rows on a Mac, run by hand on a V8 upgrade: see [`prototypes/direct-v8/PLATFORMS.md`](prototypes/direct-v8/PLATFORMS.md#ci-rows).
 
 The V8 upgrade checklist is in [`crates/zfb-js-host/README.md`](crates/zfb-js-host/README.md). The qualification scripts in [`prototypes/direct-v8/`](prototypes/direct-v8/README.md) require Python >=3.11. On macOS, explicitly select an installed compatible interpreter, for example `ZFB_DEV_PYTHON="$(command -v python3.11)"`, and invoke the tools with `"$ZFB_DEV_PYTHON"`. Verify its version before running. This does not add a Python requirement to the production CLI.
 

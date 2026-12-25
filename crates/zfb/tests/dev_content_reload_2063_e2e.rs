@@ -480,7 +480,7 @@ async fn wait_for_ready_port(session: &mut DevSession) -> Option<u16> {
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path),
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("dev_content_reload_2063_e2e", &combined) {
                 eprintln!(
                     "[dev_content_reload_2063_e2e] known unavailable dependency; skipping.\n{}",
                     session.logs(),

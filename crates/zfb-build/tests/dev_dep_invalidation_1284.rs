@@ -22,16 +22,10 @@
 //!   with the missing Style edges in dev, a transitively-imported CSS edit
 //!   re-renders no page (symptom B at the planner).
 //!
-//! The "current_bug_*" tests assert TODAY's behaviour (and are not ignored, to
-//! lock the regression boundary). The fixed-behaviour tests were originally
-//! `#[ignore]`d pending #1287/#1288; both landed and are now CLOSED, so none
-//! of the tests in this file carry `#[ignore]` any more — all four pass
-//! unconditionally (confirmed during the #1337 audit).
-//!
-//! NOTE TO FIX AUTHORS (#1287/#1288, both closed): once your fix lands the `current_bug_*`
-//! tests WILL fail — that is expected. **Replace** each with its fixed-behaviour
-//! sibling (un-ignore the matching fixed test); a failing `current_bug_*` is a
-//! migrate-me signal, not a regression.
+//! The two `edgeless_*` tests pin the planner's live fallback for a path
+//! that has no graph edge: a Page|Module edit selects All, a Style edit
+//! selects no page. The fixed-behaviour tests (#1287/#1288, both closed)
+//! cover the paths that do have edges.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -62,11 +56,11 @@ fn dev_orch(project: &std::path::Path) -> BuildOrchestrator<DevAssetPipeline> {
     )
 }
 
-/// SYMPTOM A (current, imprecise) — a component edit selects ALL pages via the
-/// Page|Module All-fallback. Documents present behaviour; not ignored. The fix
-/// narrows this to the specific consumer route.
+/// SYMPTOM A fallback — a component edit with no Module edge selects ALL
+/// pages via the Page|Module All-fallback. With an edge, the fixed-behaviour
+/// tests narrow this to the specific consumer route.
 #[test]
-fn current_component_edit_selects_all_pages_imprecisely() {
+fn edgeless_component_edit_falls_back_to_all_pages() {
     let project = PathBuf::from("/proj");
     let orch = dev_orch(&project);
     let plan = orch.plan_for_changes(vec![project.join("components/Header.tsx")]);
@@ -155,12 +149,11 @@ fn component_edit_triggers_css_rescan() {
     );
 }
 
-/// SYMPTOM B (current) — the Style arm does NOT fall back to All. A
-/// transitively-imported CSS file (no Style edge in the dev graph) selects
-/// ZERO pages even though `rerun_css` is set. Documents present behaviour;
-/// not ignored. This is the asymmetry vs the Page|Module arm.
+/// SYMPTOM B fallback — the Style arm does NOT fall back to All. A CSS file
+/// with no Style edge selects ZERO pages even though `rerun_css` is set. This
+/// is the asymmetry vs the Page|Module arm.
 #[test]
-fn current_style_arm_selects_no_pages_without_edges() {
+fn edgeless_style_edit_selects_no_pages() {
     let project = PathBuf::from("/proj");
     let orch = dev_orch(&project);
     let plan = orch.plan_for_changes(vec![project.join("styles/theme.css")]);

@@ -10041,9 +10041,10 @@ mod failed_tick_carry_4993 {
         let carry = pipeline.take_failed_tick_carry();
         assert_eq!(
             carry.pages,
-            [pid("/proj/pages/a.tsx"), pid("/proj/pages/returning.tsx")]
-                .into_iter()
-                .collect()
+            std::collections::BTreeSet::from([
+                pid("/proj/pages/a.tsx"),
+                pid("/proj/pages/returning.tsx")
+            ])
         );
         assert!(!carry.ssr_reload_needed, "the refresh was adopted");
 

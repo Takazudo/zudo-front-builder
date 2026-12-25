@@ -177,7 +177,7 @@ All island targets are statically imported into one shared browser entry. Dynami
 - **On a build with islands, pages without islands load the bundle too.** The islands `<script>` is injected into the `<head>` of every prerendered page, including a page with no island markers. The bundle then finds no wrapper to mount on that page. A build with no islands at all emits no islands bundle and no tag. This applies to the HTML that `zfb build` writes; request-time SSR responses are not post-processed this way (see [SSR on a Worker](../../architecture/ssr-on-a-worker.mdx)). Other client-script mechanisms, if used, can still add JavaScript.
 - **Cache invalidation follows emitted bytes.** Changed entry bytes produce a new `islands-<hash>.js` URL shared by all pages. Additional chunks have their own content hashes and cache entries; they are not folded into a guaranteed single-file output.
 
-Platform-specific fixtures guard emitted island size. The [size verification record](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md) contains the contracts, measured baselines, and reproduction commands.
+zfb holds no size ceiling for the islands bundle. Its tests check that a build with no islands emits no JavaScript file and no `<script>` tag.
 
 ## One runtime
 

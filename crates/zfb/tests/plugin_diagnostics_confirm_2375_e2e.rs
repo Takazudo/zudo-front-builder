@@ -120,11 +120,7 @@ use zfb_test_utils::zfb_binary;
 const STALE_BACKDATE: Duration = Duration::from_secs(1200);
 
 fn host_node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    zfb_test_utils::require_node("plugin_diagnostics_confirm_2375_e2e")
 }
 
 fn dump(output: &std::process::Output) -> String {
