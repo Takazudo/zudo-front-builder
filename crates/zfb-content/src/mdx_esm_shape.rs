@@ -1,0 +1,282 @@
+//! Tell MDX `import`/`export` statements from prose without a JavaScript
+//! parser, for [`crate::Pipeline::run`] in MDX mode (#5353). The HTML path
+//! carries no compiler, so it judges the first words of a block: a real
+//! statement continues with the syntax that `import`/`export` takes, while a
+//! sentence such as `export your data as CSV.` continues with a plain word.
+//! The compile path checks the whole block with SWC instead
+//! (`mdx_esm_check`); the two agree on ordinary documents.
+
+use markdown::mdast::Node;
+use markdown::MdxSignal;
+
+/// Whether `value`, a top-level block that starts with `import` or `export`,
+/// begins like a module statement.
+pub(crate) fn looks_like_statement(value: &str) -> bool {
+    let value = value.trim_start();
+    if let Some(rest) = after_keyword(value, "import") {
+        return import_shape(rest);
+    }
+    if let Some(rest) = after_keyword(value, "export") {
+        return export_shape(rest);
+    }
+    false
+}
+
+/// The `mdx_esm_parse` hook for a document whose body is `input`. A statement
+/// whose brackets are still open asks markdown-rs for more lines, so a blank
+/// line inside `export const meta = {` … `}` keeps it one block. The last
+/// block of the document has no more lines to ask for, so it is accepted.
+/// Every other block is accepted too and judged by [`looks_like_statement`]
+/// once the document is parsed.
+pub(crate) fn hook(value: &str, input: &str) -> MdxSignal {
+    if looks_like_statement(value)
+        && brackets_open(value)
+        && !input.trim_end().ends_with(value.trim_end())
+    {
+        return MdxSignal::Eof(
+            "Unexpected end of file in a statement".to_string(),
+            Box::new("zfb".to_string()),
+            Box::new("mdx-esm".to_string()),
+        );
+    }
+    MdxSignal::Ok
+}
+
+/// Byte offsets of the top-level `MdxjsEsm` blocks that read as prose.
+pub(crate) fn prose_blocks(root: &Node) -> Vec<usize> {
+    root.children()
+        .into_iter()
+        .flatten()
+        .filter_map(|child| match child {
+            Node::MdxjsEsm(esm) if !looks_like_statement(&esm.value) => {
+                esm.position.as_ref().map(|p| p.start.offset)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Upper-case the first letter of each block at `offsets` so markdown-rs
+/// reads it as text. The byte length does not change, so every position in
+/// the new parse still points into the original source.
+pub(crate) fn hide_keywords(input: &str, offsets: &[usize]) -> String {
+    let mut bytes = input.as_bytes().to_vec();
+    for &offset in offsets {
+        if let Some(byte) = bytes.get_mut(offset) {
+            byte.make_ascii_uppercase();
+        }
+    }
+    String::from_utf8(bytes).expect("only an ASCII letter changed")
+}
+
+/// Undo [`hide_keywords`] in the text nodes that start at `offsets`.
+pub(crate) fn restore_keywords(node: &mut Node, offsets: &[usize]) {
+    if let Node::Text(text) = node {
+        let starts_at_offset = text
+            .position
+            .as_ref()
+            .is_some_and(|p| offsets.contains(&p.start.offset));
+        if starts_at_offset {
+            if let Some(first) = text.value.get_mut(..1) {
+                first.make_ascii_lowercase();
+            }
+        }
+    }
+    if let Some(children) = node.children_mut() {
+        for child in children {
+            restore_keywords(child, offsets);
+        }
+    }
+}
+
+fn after_keyword<'a>(value: &'a str, keyword: &str) -> Option<&'a str> {
+    let rest = value.strip_prefix(keyword)?;
+    match rest.chars().next() {
+        Some(c) if c.is_whitespace() || matches!(c, '{' | '*' | '"' | '\'') => {
+            Some(rest.trim_start())
+        }
+        _ => None,
+    }
+}
+
+/// Split off a leading identifier.
+fn identifier(value: &str) -> Option<(&str, &str)> {
+    let end = value
+        .char_indices()
+        .find(|&(_, c)| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        .map_or(value.len(), |(i, _)| i);
+    let first = value.chars().next()?;
+    if end == 0 || first.is_ascii_digit() {
+        return None;
+    }
+    Some((&value[..end], value[end..].trim_start()))
+}
+
+fn starts_with_any(value: &str, prefixes: &[char]) -> bool {
+    value.chars().next().is_some_and(|c| prefixes.contains(&c))
+}
+
+fn followed_by_word(value: &str, word: &str) -> bool {
+    identifier(value).is_some_and(|(name, _)| name == word)
+}
+
+// `import x from "m"`, `import x, { y } from "m"`, `import { y } from "m"`,
+// `import * as ns from "m"`, `import "m"`, `import type { T } from "m"`.
+fn import_shape(rest: &str) -> bool {
+    if starts_with_any(rest, &['{', '*', '"', '\'']) {
+        return true;
+    }
+    let Some((name, after)) = identifier(rest) else {
+        return false;
+    };
+    if name == "type" && (starts_with_any(after, &['{', '*']) || import_shape_default(after)) {
+        return true;
+    }
+    import_shape_default(rest)
+}
+
+fn import_shape_default(rest: &str) -> bool {
+    let Some((_, after)) = identifier(rest) else {
+        return false;
+    };
+    if after.starts_with(',') {
+        return true;
+    }
+    match identifier(after) {
+        Some(("from", source)) => starts_with_any(source, &['"', '\'']),
+        _ => false,
+    }
+}
+
+// `export const|let|var <binding>`, `export function`, `export async function`,
+// `export class <Name>`, `export default …`, `export { … }`, `export * …`,
+// and the TypeScript declarations `type <Name> =`, `interface <Name>`,
+// `enum <Name> {`, `declare …`.
+fn export_shape(rest: &str) -> bool {
+    if starts_with_any(rest, &['{', '*']) {
+        return true;
+    }
+    let Some((keyword, after)) = identifier(rest) else {
+        return false;
+    };
+    match keyword {
+        "default" => true,
+        "const" | "let" | "var" => {
+            starts_with_any(after, &['{', '[']) || identifier(after).is_some()
+        }
+        "function" => starts_with_any(after, &['*', '(']) || identifier(after).is_some(),
+        "async" => followed_by_word(after, "function"),
+        "class" => identifier(after).is_some(),
+        "type" => identifier(after).is_some_and(|(_, next)| starts_with_any(next, &['=', '<'])),
+        "interface" => identifier(after).is_some_and(|(_, next)| {
+            starts_with_any(next, &['{', '<']) || followed_by_word(next, "extends")
+        }),
+        "enum" => identifier(after).is_some_and(|(_, next)| next.starts_with('{')),
+        "declare" | "abstract" => export_shape(after),
+        _ => false,
+    }
+}
+
+/// Whether `value` ends with a `(`, `[` or `{` still open, outside strings,
+/// template literals and comments.
+fn brackets_open(value: &str) -> bool {
+    let mut depth: i64 = 0;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '"' | '\'' | '`' => {
+                while let Some(inner) = chars.next() {
+                    if inner == '\\' {
+                        chars.next();
+                    } else if inner == c || (inner == '\n' && c != '`') {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                for inner in chars.by_ref() {
+                    if inner == '\n' {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut last = '\0';
+                for inner in chars.by_ref() {
+                    if last == '*' && inner == '/' {
+                        break;
+                    }
+                    last = inner;
+                }
+            }
+            _ => {}
+        }
+    }
+    depth > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn statements_look_like_statements() {
+        for value in [
+            "import { Foo } from \"pkg\"",
+            "import Foo from './foo.tsx'\nimport type { Bar } from 'bar'",
+            "import Foo, { Bar } from \"pkg\"",
+            "import * as ns from \"pkg\"",
+            "import \"./side-effect.css\"",
+            "import type Foo from \"pkg\"",
+            "export const meta = { title: \"x\" }",
+            "export const Box = () => <div className=\"b\">hi</div>",
+            "export let count = 1;",
+            "export const { a, b } = obj",
+            "export default function Layout({ children }) {\n  return <main>{children}</main>\n}",
+            "export default { title: 'x' }",
+            "export { a as b } from \"./a\"",
+            "export * from \"./all\"",
+            "export function helper() {}",
+            "export async function load() {}",
+            "export class Widget {}",
+            "export type Props = { a: string }",
+            "export interface Props { a: string }",
+            "export enum Mode { A, B }",
+            "export declare const x: number",
+        ] {
+            assert!(looks_like_statement(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn prose_does_not() {
+        for value in [
+            "export your data as CSV and send it.",
+            "export your data as CSV and send it.\n- item one\n- item two",
+            "import duties are paid at the border.",
+            "export NODE_ENV=production",
+            "import 文は使いません。",
+            "export type information to a file.",
+            "export interface definitions first.",
+            "export async jobs run later.",
+            "export enum values as strings.",
+            "important: read this",
+            "exporter settings",
+        ] {
+            assert!(!looks_like_statement(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn open_brackets_ignore_strings_and_comments() {
+        assert!(brackets_open("export const meta = {"));
+        assert!(brackets_open("export const a = [\n  1,"));
+        assert!(!brackets_open("export const a = { b: '{' }"));
+        assert!(!brackets_open("export const a = \"(\" // {"));
+        assert!(!brackets_open("export const a = `${x}` /* { */"));
+        assert!(!brackets_open("export const meta = { title: \"x\" }"));
+    }
+}

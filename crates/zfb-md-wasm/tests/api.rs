@@ -244,6 +244,56 @@ fn render_html_full_fixture_with_frontmatter() {
     assert_eq!(out["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+// #5353: MDX ESM is module code, as in `compile` and `zfb build`, so the HTML
+// leaves it out; a paragraph that only starts with the word stays text, and
+// Markdown mode has no ESM at all.
+#[cfg(feature = "render")]
+#[test]
+fn render_html_mdx_leaves_esm_out_and_keeps_prose() {
+    let mdx = r#"{"dialect":"mdx"}"#;
+    let html = |src: &str, options: &str| {
+        let out = parse(zfb_md_wasm::render_html(src, options));
+        assert_eq!(
+            out["diagnostics"].as_array().map(Vec::len),
+            Some(0),
+            "{src}"
+        );
+        out["html"].as_str().unwrap().to_string()
+    };
+    assert_eq!(html("export const x = 1;\n\n# Hi\n", mdx), "<h1>Hi</h1>");
+    assert_eq!(
+        html(
+            "import { A } from \"./a\"\nimport B from './b'\n\n# Hi\n\nexport default function Layout({ children }) {\n  return <main>{children}</main>\n}\n",
+            mdx
+        ),
+        "<h1>Hi</h1>"
+    );
+    assert_eq!(
+        html(
+            "export const meta = {\n  a: 1,\n\n  b: 2,\n}\n\n# Hi\n",
+            mdx
+        ),
+        "<h1>Hi</h1>",
+        "a blank line inside an open statement keeps it one block"
+    );
+    let control = html("Plain **prose**.\n\n- a\n", mdx);
+    assert!(
+        control.starts_with("<p>Plain <strong>prose</strong>.</p>"),
+        "{control}"
+    );
+    assert_eq!(
+        html("export your **data** as CSV.\n\n- a\n", mdx),
+        control.replace(
+            "Plain <strong>prose</strong>.",
+            "export your <strong>data</strong> as CSV."
+        ),
+    );
+    assert_eq!(
+        html("export const x = 1;\n\n# Hi\n", r#"{"dialect":"markdown"}"#),
+        "<p>export const x = 1;</p><h1>Hi</h1>"
+    );
+}
+
 #[cfg(feature = "render")]
 #[test]
 fn render_html_preserves_directive_and_alert_body_markup() {

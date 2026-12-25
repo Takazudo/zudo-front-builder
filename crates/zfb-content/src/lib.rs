@@ -18,6 +18,7 @@ pub mod heading_registry;
 pub mod hi_roles;
 #[cfg(feature = "compiler")]
 mod mdx_esm_check;
+mod mdx_esm_shape;
 #[cfg(feature = "compiler")]
 mod mdx_expression_check;
 mod mdx_expression_source;

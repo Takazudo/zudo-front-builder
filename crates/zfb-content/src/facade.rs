@@ -470,8 +470,9 @@ pub fn build_pipeline_for_dialect(
     dialect: ParseDialect,
 ) -> Result<Pipeline, FacadeError> {
     let mut pipeline = build_pipeline(options)?;
-    if dialect == ParseDialect::Markdown {
-        pipeline.use_commonmark_dialect();
+    match dialect {
+        ParseDialect::Markdown => pipeline.use_commonmark_dialect(),
+        ParseDialect::Mdx => pipeline.recognize_mdx_esm(),
     }
     Ok(pipeline)
 }
