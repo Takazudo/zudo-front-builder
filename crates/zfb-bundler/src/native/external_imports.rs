@@ -4,10 +4,11 @@
 //! filename set decides which is which (never filesystem existence or `./`
 //! stripping).
 //!
-//! They never list an emitted asset (#4505). At rolldown rev 24bc2d0b,
+//! They never list an emitted asset (#4505). At rolldown rev b085a16 (v1.6.0),
 //! `crates/rolldown/src/utils/chunk/finalize_chunks.rs` `finalize_assets` fills
-//! them from the instances of `cross_chunk_imports` / `cross_chunk_dynamic_imports`
-//! plus `ExternalModule::get_file_name` of the chunk's external modules. Those
+//! them from the instances of the chunk's `static_imports` /
+//! `cross_chunk_dynamic_imports` plus `ExternalModule::get_file_name` of its
+//! external modules. Those
 //! instances come only from `EcmaGenerator::instantiate_chunk`
 //! (`render_chunk_to_assets.rs` `instantiate_chunks`), so every one is an ECMA
 //! chunk; sourcemaps and `emit_file` assets are added without a chunk link.

@@ -19,7 +19,7 @@ pub(super) struct Request {
     pub(super) cwd: PathBuf,
     /// The engine's working directory, `BundlerOptions.cwd`: physical outside
     /// Windows, because Rolldown's module ids are, and it spells ids relative
-    /// to its cwd inside the hashed chunk bytes (`//#region <id>`, #4479).
+    /// to its cwd inside the hashed chunk bytes (`// <id>` module labels, #4479).
     pub(super) physical_cwd: PathBuf,
     /// The output directory in [`Self::cwd`]'s spelling, for graph keys.
     pub(super) outdir: Option<PathBuf>,
