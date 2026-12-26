@@ -496,10 +496,9 @@ fn plan_coverage(
     project_root: &Path,
 ) -> PlanCoverage {
     let display = |path: &Path| {
-        if zfb_types::path_is_within(path, project_root) {
-            return zfb_types::project_relative_posix_string(path, project_root);
-        }
-        zfb_types::ordinary_posix_path_string(path)
+        // Relativize through canonical identities so a declared project-root
+        // symlink still prints `widgets` rather than the resolved absolute path.
+        zfb_types::project_relative_posix_string(path, project_root)
     };
     let mut roots: Vec<_> = plan
         .roots
