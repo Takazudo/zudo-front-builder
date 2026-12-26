@@ -15879,6 +15879,22 @@ fn refresh_live_module_stubs(module_inputs: &BTreeSet<PathBuf>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = live;
 }
 
+/// `zfb dev` (#5381): the errors of the route pages standing in for an
+/// error module, in path order. A stub (#5350) is recorded in the same
+/// map and is left out here. Empty when every route page compiles.
+pub fn live_page_error_module_errors() -> Vec<String> {
+    let stubs = MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|(path, _)| !stubs.contains_key(path.as_path()) && path.exists())
+        .map(|(_, error)| error.clone())
+        .collect()
+}
+
 /// `zfb dev` (#5315): what the terminal has shown for render failures of
 /// pages standing in for an error module: page → (failure line, digest of
 /// the page when shown).
@@ -28984,10 +29000,30 @@ mod tests {
         // Unchanged and still broken: the same module, no new report.
         assert_eq!(tick(&mut session), error_module);
         assert!(broken_page_error(&page).is_some_and(|e| e.contains("broken.tsx:3:1")));
+        assert!(
+            live_page_error_module_errors()
+                .iter()
+                .any(|e| e.contains("broken.tsx:3:1")),
+            "a broken route page is a live page error module"
+        );
+        assert!(
+            live_page_error_module_errors()
+                .iter()
+                .all(|e| !e.contains("_part.tsx")),
+            "a module stub is not a page error module: {:?}",
+            live_page_error_module_errors()
+        );
 
         fs::write(&page, good).unwrap();
         assert!(tick(&mut session).contains("GOOD"));
         assert_eq!(broken_page_error(&page), None);
+        assert!(
+            live_page_error_module_errors()
+                .iter()
+                .all(|e| !e.contains("broken.tsx")),
+            "{:?}",
+            live_page_error_module_errors()
+        );
         fs::write(&page, broken).unwrap();
         assert_eq!(tick(&mut session), error_module);
         assert_eq!(

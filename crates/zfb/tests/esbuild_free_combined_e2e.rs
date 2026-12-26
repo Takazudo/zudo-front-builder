@@ -728,9 +728,16 @@ async fn subscribe(base: &str) -> reqwest::Response {
 /// Reads the SSE stream until a `page` event arrives. `css`/`islands` events
 /// from other emissions (e.g. the cold-bootstrap recovery path appends its
 /// `page` after the tick's own events) may arrive before the reload's `page`;
-/// that is the set `dev_content_reload_2063_e2e` accepts. Any other event
-/// name, or no `page` event within `SSE_DEADLINE`, fails.
-async fn expect_page_event(mut sse: reqwest::Response, session: &DevSession, phase: &str) {
+/// that is the set `dev_content_reload_2063_e2e` accepts. Recovery after a
+/// live page error module (#5381) also sees the replayed `error` and the
+/// `clear` that precedes the reload. Any other event name, or no `page`
+/// event within `SSE_DEADLINE`, fails.
+async fn expect_page_event(
+    mut sse: reqwest::Response,
+    session: &DevSession,
+    phase: &str,
+    overlay_events: bool,
+) {
     let deadline = Instant::now() + SSE_DEADLINE;
     let mut buf = Vec::<u8>::new();
     let mut decoded_up_to = 0usize;
@@ -757,8 +764,16 @@ async fn expect_page_event(mut sse: reqwest::Response, session: &DevSession, pha
                 continue;
             };
             let name = name.trim().to_owned();
+            let allowed = if overlay_events {
+                matches!(
+                    name.as_str(),
+                    "page" | "css" | "islands" | "error" | "clear"
+                )
+            } else {
+                matches!(name.as_str(), "page" | "css" | "islands")
+            };
             assert!(
-                matches!(name.as_str(), "page" | "css" | "islands"),
+                allowed,
                 "{phase}: unexpected SSE event {name:?} after {events:?}\n{}",
                 session.logs()
             );
@@ -862,7 +877,7 @@ async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
         "pages/index.tsx",
         &original.replace(PAGE_V1, "ZFB_COMBINED_PAGE:v2"),
     );
-    expect_page_event(sse, &session, "edit").await;
+    expect_page_event(sse, &session, "edit", false).await;
     let edited = wait_for_body(
         &mut session,
         &format!("{base}/"),
@@ -959,13 +974,15 @@ async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
     );
 
     // 3. Recovery: fixing the source publishes the new page again.
+    // Connecting while the page error module is live replays `error`; the
+    // clean tick then sends `clear` and `page` (#5381).
     let sse = subscribe(&base).await;
     write(
         &project.root,
         "pages/index.tsx",
         &original.replace(PAGE_V1, "ZFB_COMBINED_PAGE:v3"),
     );
-    expect_page_event(sse, &session, "recovery").await;
+    expect_page_event(sse, &session, "recovery", true).await;
     let recovered = wait_for_body(
         &mut session,
         &format!("{base}/"),

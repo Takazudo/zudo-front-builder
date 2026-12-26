@@ -135,7 +135,8 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use zfb_test_utils::{
-    next_sse_event_name, open_sse, probe_module_entries, zfb_binary, CrossBinaryE2eLock,
+    collect_sse_events_until, next_sse_event_name, open_sse, probe_module_entries, zfb_binary,
+    CrossBinaryE2eLock,
 };
 
 /// Serializes the spawning tests in this file: each boots a full V8 +
@@ -2658,8 +2659,9 @@ async fn cold_lazy_broken_bundle_recovers_after_module_fix() {
 /// #5327: a syntax error in the page itself, broken before a Cold start, no
 /// longer fails the deferred bundle: the page stands in for an error module,
 /// the routes publish, the error is printed once and the page answers with
-/// it; fixing the page serves it on the first request after the `page` SSE
-/// event, without a restart.
+/// it. Open tabs keep their page under the overlay while it is broken
+/// (#5381); fixing the page clears the overlay, reloads, and serves it on
+/// the first request after the `page` SSE event, without a restart.
 #[tokio::test(flavor = "multi_thread")]
 async fn cold_lazy_broken_page_serves_its_error_and_recovers_after_fix() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
@@ -2717,13 +2719,21 @@ async fn cold_lazy_broken_page_serves_its_error_and_recovers_after_fix() {
 
     let sse = subscribe_sse(&base).await;
     fs::write(&index_path, &original_index).expect("restore original pages/index.tsx");
-    let event = next_sse_event_name(sse, RENDER_DEADLINE)
-        .await
-        .expect("read SSE stream after fixing pages/index.tsx");
-    assert_eq!(
-        event.as_deref(),
-        Some("page"),
-        "expected a `page` SSE event once the fixed page rebuilt; got {event:?} within {}s.\n{}",
+    // Connecting while the page error module is live replays `error`; the
+    // clean tick then sends `clear` and `page` (#5381).
+    let events = collect_sse_events_until(sse, RENDER_DEADLINE, |events| {
+        events.iter().any(|name| name == "page")
+    })
+    .await
+    .unwrap_or_else(|err| {
+        panic!(
+            "read SSE stream after fixing pages/index.tsx: {err}\n{}",
+            session.logs()
+        )
+    });
+    assert!(
+        events.iter().any(|name| name == "page"),
+        "expected a `page` SSE event once the fixed page rebuilt; got {events:?} within {}s.\n{}",
         RENDER_DEADLINE.as_secs(),
         session.logs(),
     );
