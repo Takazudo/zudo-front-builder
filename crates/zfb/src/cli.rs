@@ -36,6 +36,7 @@ fn long_version() -> &'static str {
 // Local builds without the env var fall back to CARGO_PKG_VERSION (0.0.0 placeholder).
 #[command(
     name = "zfb",
+    bin_name = "zfb",
     version = option_env!("ZFB_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
     long_version = long_version(),
     about = "zudo-front-builder"

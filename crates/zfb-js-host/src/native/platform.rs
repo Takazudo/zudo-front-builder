@@ -18,11 +18,23 @@ pub(super) fn is_registered(queue: &Weak<ForegroundQueue>) -> bool {
         .any(|entry| entry.ptr_eq(queue))
 }
 
+struct QueuedTask {
+    seq: u64,
+    task: v8::Task,
+}
+
+struct DelayedTask {
+    at: Instant,
+    seq: u64,
+    task: v8::Task,
+}
+
 #[derive(Default)]
 struct QueueState {
     closed: bool,
-    ready: Vec<v8::Task>,
-    delayed: Vec<(Instant, v8::Task)>,
+    next_seq: u64,
+    ready: Vec<QueuedTask>,
+    delayed: Vec<DelayedTask>,
     waker: Option<Waker>,
 }
 
@@ -62,23 +74,71 @@ impl ForegroundQueue {
         state.waker = Some(waker.clone());
         let mut index = 0;
         while index < state.delayed.len() {
-            if state.delayed[index].0 <= now {
-                let (_, task) = state.delayed.swap_remove(index);
-                state.ready.push(task);
+            if state.delayed[index].at <= now {
+                let delayed = state.delayed.swap_remove(index);
+                state.ready.push(QueuedTask {
+                    seq: delayed.seq,
+                    task: delayed.task,
+                });
             } else {
                 index += 1;
             }
         }
-        let deadline = state.delayed.iter().map(|(at, _)| *at).min();
-        (std::mem::take(&mut state.ready), deadline)
+        let deadline = state.delayed.iter().map(|delayed| delayed.at).min();
+        let tasks = std::mem::take(&mut state.ready)
+            .into_iter()
+            .map(|queued| queued.task)
+            .collect();
+        (tasks, deadline)
     }
 
     pub fn status(&self) -> (bool, Option<Instant>) {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         (
             !state.ready.is_empty(),
-            state.delayed.iter().map(|(at, _)| *at).min(),
+            state.delayed.iter().map(|delayed| delayed.at).min(),
         )
+    }
+
+    /// Sequence number of the next task this queue will accept.
+    pub fn task_mark(&self) -> u64 {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .next_seq
+    }
+
+    /// Drop ready and delayed tasks posted at or after `mark`.
+    ///
+    /// A watchdog-terminated call can leave a V8 delayed task queued for
+    /// tens of seconds. The next dispatch would then wait on that leftover
+    /// deadline instead of noticing that its own promise never settles.
+    pub fn discard_posted_since(&self, mark: u64) {
+        let dropped = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut kept_ready = Vec::new();
+            let mut dropped_ready = Vec::new();
+            for queued in std::mem::take(&mut state.ready) {
+                if queued.seq >= mark {
+                    dropped_ready.push(queued.task);
+                } else {
+                    kept_ready.push(queued);
+                }
+            }
+            state.ready = kept_ready;
+            let mut kept_delayed = Vec::new();
+            let mut dropped_delayed = Vec::new();
+            for delayed in std::mem::take(&mut state.delayed) {
+                if delayed.seq >= mark {
+                    dropped_delayed.push(delayed.task);
+                } else {
+                    kept_delayed.push(delayed);
+                }
+            }
+            state.delayed = kept_delayed;
+            (dropped_ready, dropped_delayed)
+        };
+        drop(dropped);
     }
 
     fn post(&self, task: v8::Task, delay: Option<Duration>) {
@@ -87,10 +147,12 @@ impl ForegroundQueue {
             if state.closed {
                 return;
             }
+            let seq = state.next_seq;
+            state.next_seq = state.next_seq.saturating_add(1);
             if let Some(at) = delay.and_then(|delay| Instant::now().checked_add(delay)) {
-                state.delayed.push((at, task));
+                state.delayed.push(DelayedTask { at, seq, task });
             } else {
-                state.ready.push(task);
+                state.ready.push(QueuedTask { seq, task });
             }
             state.waker.clone()
         };
@@ -109,8 +171,14 @@ impl ForegroundQueue {
             state.closed = true;
             state.waker = None;
             (
-                std::mem::take(&mut state.ready),
-                std::mem::take(&mut state.delayed),
+                std::mem::take(&mut state.ready)
+                    .into_iter()
+                    .map(|queued| queued.task)
+                    .collect::<Vec<_>>(),
+                std::mem::take(&mut state.delayed)
+                    .into_iter()
+                    .map(|delayed| delayed.task)
+                    .collect::<Vec<_>>(),
             )
         };
         // Queued tasks are discarded while the owning isolate is still alive,

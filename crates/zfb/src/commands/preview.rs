@@ -600,6 +600,11 @@ fn is_safe_path(url_path: &str) -> bool {
     if stripped.contains('\0') {
         return false;
     }
+    // Check the raw URL before `Path` parsing: on Windows `\` is a
+    // separator, so `foo\bar` would otherwise become two safe components.
+    if stripped.contains('\\') {
+        return false;
+    }
     let p = Path::new(stripped);
     for comp in p.components() {
         match comp {

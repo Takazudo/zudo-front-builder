@@ -56,6 +56,16 @@ use std::process::Command;
 
 use zfb_test_utils::zfb_binary;
 
+/// Point the child at `dir` for temp files. Unix `temp_dir` reads `TMPDIR`;
+/// Windows reads `TMP` and `TEMP`.
+fn isolate_process_temp(command: &mut Command, dir: &Path) {
+    command.env("TMPDIR", dir).env("TMP", dir).env("TEMP", dir);
+}
+
+fn posix_metafile_key(input: &str) -> String {
+    input.replace('\\', "/")
+}
+
 /// The 3 post slugs in `templates/basic-blog/content/blog/` (filename stem,
 /// per `zfb_content::collection::derive_slug_for_file`).
 const POST_SLUGS: [&str; 3] = ["hello-zfb", "markdown-showcase", "styling-with-zudo-wind"];
@@ -490,12 +500,10 @@ export default function Page() {
     // The merged module view lives in the temp dir and must be gone after.
     let scratch_tmp = tmp.path().join("tmp");
     fs::create_dir_all(&scratch_tmp).unwrap();
-    let output = Command::new(zfb_binary!())
-        .arg("build")
-        .current_dir(&root)
-        .env("TMPDIR", &scratch_tmp)
-        .output()
-        .expect("spawn zfb build");
+    let mut command = Command::new(zfb_binary!());
+    command.arg("build").current_dir(&root);
+    isolate_process_temp(&mut command, &scratch_tmp);
+    let output = command.output().expect("spawn zfb build");
     let combined = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -569,13 +577,13 @@ export default function Page() {
 
         let scratch_tmp = tmp.path().join("tmp");
         fs::create_dir_all(&scratch_tmp).unwrap();
-        let output = Command::new(zfb_binary!())
+        let mut command = Command::new(zfb_binary!());
+        command
             .arg("build")
             .current_dir(&root)
-            .env("TMPDIR", &scratch_tmp)
-            .env("ZFB_KEEP_BUILD_SHADOW", "1")
-            .output()
-            .expect("spawn zfb build");
+            .env("ZFB_KEEP_BUILD_SHADOW", "1");
+        isolate_process_temp(&mut command, &scratch_tmp);
+        let output = command.output().expect("spawn zfb build");
         let combined = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -594,7 +602,7 @@ export default function Page() {
             };
             let json: serde_json::Value = serde_json::from_str(&text).unwrap();
             for input in json["inputs"].as_object().unwrap().keys() {
-                if input.contains("zudo-react/scope.") {
+                if posix_metafile_key(input).contains("zudo-react/scope.") {
                     scope_modules.insert(input.clone());
                 }
             }
@@ -711,13 +719,13 @@ fn islands_bundle_fills_in_missing_zfb_packages_with_one_runtime() {
         let meta_dir = tmp.path().join("meta");
         let scratch_tmp = tmp.path().join("tmp");
         fs::create_dir_all(&scratch_tmp).unwrap();
-        let output = Command::new(zfb_binary!())
+        let mut command = Command::new(zfb_binary!());
+        command
             .arg("build")
             .current_dir(&root)
-            .env("TMPDIR", &scratch_tmp)
-            .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
-            .output()
-            .expect("spawn zfb build");
+            .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir);
+        isolate_process_temp(&mut command, &scratch_tmp);
+        let output = command.output().expect("spawn zfb build");
         let combined = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -740,7 +748,7 @@ fn islands_bundle_fills_in_missing_zfb_packages_with_one_runtime() {
                     ("zudo-react", "@takazudo/zfb/src/zudo-react/reactive.ts"),
                     ("client router", "zfb-runtime/src/client-router/router.ts"),
                 ] {
-                    if input.ends_with(suffix) {
+                    if posix_metafile_key(input).ends_with(suffix) {
                         modules.entry(key).or_default().insert(input.clone());
                     }
                 }
@@ -810,15 +818,15 @@ fn node_path_supplied_zfb_packages_are_used_by_ssr_and_islands() {
     let meta_dir = tmp.path().join("meta");
     let scratch_tmp = tmp.path().join("tmp");
     fs::create_dir_all(&scratch_tmp).unwrap();
-    let output = Command::new(zfb_binary!())
+    let mut command = Command::new(zfb_binary!());
+    command
         .arg("build")
         .current_dir(&root)
-        .env("TMPDIR", &scratch_tmp)
         .env("NODE_PATH", shared.join("node_modules"))
         .env("ZFB_KEEP_BUILD_SHADOW", "1")
-        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
-        .output()
-        .expect("spawn zfb build");
+        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir);
+    isolate_process_temp(&mut command, &scratch_tmp);
+    let output = command.output().expect("spawn zfb build");
     let combined = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -863,10 +871,10 @@ fn node_path_supplied_zfb_packages_are_used_by_ssr_and_islands() {
     ] {
         let found: Vec<_> = inputs
             .iter()
-            .filter(|input| input.ends_with(suffix))
+            .filter(|input| posix_metafile_key(input).ends_with(suffix))
             .collect();
         assert!(
-            found.len() == 1 && found[0].contains("shared/node_modules/"),
+            found.len() == 1 && posix_metafile_key(found[0]).contains("shared/node_modules/"),
             "{bundle}: {suffix} should come from NODE_PATH once: {found:?}"
         );
     }
@@ -912,13 +920,13 @@ fn widened_workspace_shadow_fills_in_missing_zfb_packages() {
     let meta_dir = tmp.path().join("meta");
     let scratch_tmp = tmp.path().join("tmp");
     fs::create_dir_all(&scratch_tmp).unwrap();
-    let output = Command::new(zfb_binary!())
+    let mut command = Command::new(zfb_binary!());
+    command
         .arg("build")
         .current_dir(&root)
-        .env("TMPDIR", &scratch_tmp)
-        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
-        .output()
-        .expect("spawn zfb build");
+        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir);
+    isolate_process_temp(&mut command, &scratch_tmp);
+    let output = command.output().expect("spawn zfb build");
     let combined = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -939,7 +947,7 @@ fn widened_workspace_shadow_fills_in_missing_zfb_packages() {
                 .as_object()
                 .unwrap()
                 .keys()
-                .filter(|input| input.ends_with("@takazudo/zfb/src/runtime.ts"))
+                .filter(|input| posix_metafile_key(input).ends_with("@takazudo/zfb/src/runtime.ts"))
                 .cloned()
                 .collect::<Vec<_>>()
         })

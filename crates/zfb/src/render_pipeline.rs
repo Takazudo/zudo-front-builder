@@ -681,6 +681,10 @@ pub(crate) fn validate_no_route_collisions(
     let mut by_url: HashMap<&str, &RouteUniverseEntry> = HashMap::with_capacity(routes.len());
     let mut by_output: HashMap<unicase::UniCase<String>, (&Path, String)> =
         HashMap::with_capacity(routes.len() + public_files.len());
+    // URL uniqueness is a property of the whole universe. Check it before
+    // per-route output names so a shared canonical URL is reported even
+    // when that URL's decoded file name is illegal on this host (`a?b` on
+    // Windows).
     for entry in routes {
         if let Some(prev) = by_url.insert(entry.url_path.as_str(), entry) {
             return Err(format!(
@@ -692,6 +696,8 @@ pub(crate) fn validate_no_route_collisions(
                 describe_route_source(entry),
             ));
         }
+    }
+    for entry in routes {
         if entry.output_path.as_os_str().is_empty() {
             continue;
         }
@@ -1691,12 +1697,24 @@ mod tests {
     /// naming the route.
     #[test]
     fn validate_no_route_collisions_rejects_unsafe_output_components() {
-        for output in ["a\\b/index.html", "a\u{1}b/index.html", "./index.html"] {
+        // On Windows `PathBuf` treats `\` as a separator, so `a\b/index.html`
+        // is the safe path `a/b/index.html`. The decoded-component checker
+        // still rejects a `\` inside one name on every host.
+        let outputs: &[&str] = if cfg!(windows) {
+            &["a\u{1}b/index.html", "./index.html"]
+        } else {
+            &["a\\b/index.html", "a\u{1}b/index.html", "./index.html"]
+        };
+        for output in outputs {
             let routes = vec![universe_entry("/x", output, "/:slug")];
             let err = validate_no_route_collisions(&routes, &[]).unwrap_err();
             assert!(err.contains("cannot be written"), "{output}: {err}");
             assert!(err.contains("route /:slug"), "{output}: {err}");
         }
+        assert!(
+            zfb_render::paths::validate_output_component("a\\b", cfg!(windows)).is_err(),
+            "a backslash inside one output component is never writable"
+        );
         let routes = vec![universe_entry("/a%3Ab", "a:b/index.html", "/a:b")];
         assert_eq!(
             validate_no_route_collisions(&routes, &[]).is_err(),
