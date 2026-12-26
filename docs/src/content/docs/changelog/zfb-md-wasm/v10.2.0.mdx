@@ -1,0 +1,22 @@
+---
+title: v10.2.0
+sidebar_position: 85
+---
+
+# v10.2.0
+
+Released: 2026-12-25
+
+## Features
+
+- `parseToAst` and `renderHtml` accept `pipeline.math` (default off) and use the site build's rule for when `$` opens math (e92161c87)
+- `toMdastRoot` returns remark-math's `inlineMath` and `math` nodes (bf81f6d75)
+
+## Bug Fixes
+
+- `parseToAst` no longer throws on a tab next to non-ASCII text, and tab columns match remark (3187ea8ce)
+- `renderHtml` in MDX mode leaves `import`/`export` statements out of the HTML instead of printing them as a paragraph; when the statement check is unsure it prints the text (72abac1ce, f8e0ad28f)
+
+## Other Changes
+
+- The four `.wasm` artifacts embed the release version, so all four SHA-256 digests change with this release. Read them from the GitHub Release asset `zfb-md-wasm-10.2.0-shipped-artifacts.json` or the package export `@takazudo/zfb-md-wasm/shipped-artifacts.json`

@@ -348,7 +348,7 @@ importers:
   packages/create-zfb:
     dependencies:
       '@takazudo/zfb':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb
     devDependencies:
       vite-plus:
@@ -358,7 +358,7 @@ importers:
   packages/zfb:
     dependencies:
       '@takazudo/zfb-slugify':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb-slugify
     devDependencies:
       '@types/node':
@@ -384,19 +384,19 @@ importers:
         version: 1.11.1(@types/node@22.19.17)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@7.1.2)(yaml@2.9.0))(esbuild@0.28.2)(happy-dom@21.0.4)(jsdom@31.3.0)(playwright@1.61.0)(tsx@4.23.16)(typescript@7.1.2)(vitest@5.1.2)(yaml@2.9.0)
     optionalDependencies:
       '@takazudo/zfb-darwin-arm64':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb-darwin-arm64
       '@takazudo/zfb-darwin-x64':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb-darwin-x64
       '@takazudo/zfb-linux-arm64-gnu':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb-linux-arm64-gnu
       '@takazudo/zfb-linux-x64-gnu':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb-linux-x64-gnu
       '@takazudo/zfb-win32-x64-msvc':
-        specifier: workspace:10.1.0
+        specifier: workspace:10.2.0
         version: link:../zfb-win32-x64-msvc
 
   packages/zfb-adapter-cloudflare:

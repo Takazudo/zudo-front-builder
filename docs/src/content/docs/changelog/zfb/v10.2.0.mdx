@@ -1,0 +1,77 @@
+---
+title: v10.2.0
+sidebar_position: 199
+---
+
+# v10.2.0
+
+Released: 2026-12-25
+
+## Breaking Changes
+
+- `zfb build` stops instead of emptying an output folder other than `dist` that holds files zfb has no record of writing; rerun once with `--empty-outdir` (943d41a50)
+- `zfb build` fails when a computed `paths()` throws, rejects or returns something unusable; 10.1.0 warned and exited 0 (8eee09139)
+- Broken configs and a `base` containing `.`, `..`, `?`, `#` or `\` now stop the build (508649a7f)
+- A `.md` page whose frontmatter is not valid YAML, or never closes, now fails the build (252c36361)
+- A prerendered page whose default export returns `null` or `undefined` now fails; return `""` for an intentionally empty file (7a0b74561)
+- `<Island>` with an unknown `when`, or `when="media"` without `media`, now fails (9ed67e63a)
+- An `.mdx` paragraph that starts with `import ` or `export ` but is not a JavaScript statement now stops the build (98c85cf2c)
+- In `.mdx`, a `{` or `<` between two `$` that are no longer math is read as MDX again and can stop a page that built with 10.1.0 (f04008525)
+
+## Features
+
+- A global `--verbose` prints framed errors once; invalid MDX or Markdown expressions fail at the authored line (510cdede0, 459f26234)
+- `zfb check` skips tsc and succeeds when there is no `tsconfig.json` (cfe28da14)
+- `zfb dev` answers a page that failed to render with HTTP 500 (c4471aad6)
+- New codes ZB032 and ZB033; `--warnings-json` writes `incomplete` at start and appends ZB033 on failure unless another error record exists (10ddd654b, b856d4d07)
+- `zfb build --timing` prints each build phase and each plugin hook time; `ZFB_BUILD_TIMING=1` also reports plugin pre-build and post-build (25fdcd300)
+- Plugins can throw `PluginUserError` to report a user's mistake without a stack; plugin bugs print once, framed, and add ZB033 (11c7f317a)
+- New `markdown.mdDialect` setting; `"markdown"` reads `.md` as CommonMark with GFM and raw HTML, and `zfb new` templates set it (32462f7ed, a0144e347)
+- Symbolic links inside the project are followed for pages, content and public files (17f481fcf)
+- `zfb new` installs with the package manager that started it and accepts `--no-install` (1a62b8c05)
+- zudo-react accepts more HTML and SVG attributes, `hidden="until-found"`, and `Listener` returning `unknown` (ac55adb7d, 0a239abac)
+- zudo-react adds `mountClient` and `renderClient` for client-only roots (fd8791211, 30c975686)
+
+## Bug Fixes
+
+- `zfb build` and `zfb preview` start the adapter `bin` with Node.js, so adapter builds no longer need pnpm on PATH (2081618e6)
+- A missing adapter package fails with an install command naming it (2081618e6)
+- On Windows, `zfb new` finds pnpm installed as `pnpm.exe` (2081618e6)
+- zudo-react `mount()` leaves an empty container and reports `ZR_ACTIVATION_ERROR` once when activation fails (5ad61f09e)
+- zudo-react hydrates arrays next to other children inside `select` and tables (b972f67b8)
+- An unclosed tag above a `---`/`===` line is a parse error with file and line (97262c82c)
+- `zfb build | head` and a closed log reader no longer crash zfb (43e4b109a, 4858a43d6)
+- A node-free project keeps building after an unrelated `npm i`; missing zfb packages are filled from the embedded copies (ca2ef7fe0, cbc29df93)
+- An interrupted `zfb build` or adapter packaging run no longer blocks later builds (ffc51081d)
+- SSR `fetch()` trusts the operating system's certificate store (ea14dfddb)
+- `zfb new` prints the next command for the package manager that ran it (c16ceebd6, 372a121c9)
+- `install.sh` stops on musl/Alpine Linux instead of installing a glibc binary (7df699643)
+- `URL`, `TextDecoder` and `structuredClone` in page and server code follow the standards; links built with `URL` can change (2250e1d3d)
+- `zfb build` no longer writes island chunks that no emitted code imports (02c3a193d)
+- `minifyHtml` keeps every authored attribute and no longer trims `class`/`style` values (0fdb67b04)
+- Each broken Markdown link is reported and counted once (8084443f5)
+- A page whose text contains half of a surrogate pair now builds, with U+FFFD in its place (1b5839ace)
+- A page render or `paths()` that makes no progress for 60 s fails with the route instead of hanging (af971babe)
+- A UTF-8 BOM no longer breaks configs, CSS, JSON imports or `_redirects` (d27a56c6b)
+- A second `zfb build` of the same project without `--scratch-dir` waits for the first (e66f54ad0)
+- `_redirects` matches Japanese and percent-encoded paths the same way in `zfb dev` and `zfb preview` (6e3e30c14)
+- Images with `?v=1` or `#frag` get width and height; ZB039 warns for a Markdown image next to the page (252c36361, 9fbf89a44)
+- A page that fills the JavaScript heap is stopped with an error naming it (d44f27b4f)
+- A single `$` opens math only when no space follows it, so `$5 or $10` stays text (f04008525)
+- `zfb build` ends with the output folder, page count, total size, warning count and the next command (36e7cbf92, 2253d89ab)
+- `zfb wind audit` exits 1 when it found no source file to scan (36e7cbf92)
+- `zfb dev` no longer rebuilds when an unrelated file appears in the project root or a folder above it (344331fd9)
+- `zfb dev` does not re-bundle SSR and islands when a stylesheet only the CSS pass reads changes (1747eb1d0)
+- `zfb dev` serves a `public/` link whose target is elsewhere in the project (a57a092fe)
+- `zfb dev` shows build and render failures over the page and clears them when fixed (bac9d90ad)
+- `zfb dev` keeps open tabs on their page while a route page or imported module is broken (063decacd, c898f4c8a)
+- `zfb dev` on macOS no longer reports folders that already exist as created (7b79dc8a4, 5f0e201aa)
+- A `when="idle"` island starts after 2 s on a busy page; an empty `when="visible"` island at the end of the page starts (1fa84e3e7, a8c854f06)
+- zudo-react starts a keyed `For` list without rescanning every created row, and reports the server diagnostic for non-text `option` children (e32431dcc, 76f1b83c8)
+
+## Other Changes
+
+- `--timing` reports the bundler as `render-bundle` and `runtime-bundle` (36e7cbf92)
+- `zfb css` errors name the file that was passed (793bc9b0b)
+- `zfb dev` starts quieter, with one line per rebuild (e93eeaed5)
+- Islands are scanned once per build and once per dev tick (e8fe8def4)

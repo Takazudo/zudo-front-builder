@@ -1,0 +1,16 @@
+---
+title: v10.2.0
+sidebar_position: 85
+---
+
+# v10.2.0
+
+Released: 2026-12-25
+
+## Bug Fixes
+
+- An interrupted packaging run no longer blocks later builds: the next run takes over a lock whose owner is gone, restores a previous output that was moved aside, and removes leftover staging directories (2267880f7, 73cfe8dba)
+
+## Other Changes
+
+- `@cloudflare/build-output-utils`, `@cloudflare/config`, `@cloudflare/vite-plugin` and `vite` use caret ranges, so consumers with wrangler/`cf` install one workerd and one vite (81b08caf1)
