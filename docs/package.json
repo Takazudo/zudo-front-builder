@@ -24,9 +24,9 @@
     "b4push": "pnpm check && pnpm build"
   },
   "dependencies": {
-    "@takazudo/zfb": "10.1.0",
-    "@takazudo/zfb-runtime": "10.1.0",
-    "@takazudo/zfb-md-wasm": "10.1.0",
+    "@takazudo/zfb": "10.2.0",
+    "@takazudo/zfb-runtime": "10.2.0",
+    "@takazudo/zfb-md-wasm": "10.2.0",
     "@takazudo/zfb-adapter-cloudflare": "workspace:*",
     "@takazudo/zudo-doc": "19.2.0",
     "@takazudo/zudo-doc-history-server": "19.2.0",
