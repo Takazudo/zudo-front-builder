@@ -79,6 +79,25 @@ use std::path::{Path, PathBuf};
 
 use zfb_build::{bundle_with_session, BundleMode, BundlerInput, ShadowSession};
 
+/// Canonical Windows paths carry a `\\?\` prefix whose `?` is parsed as an
+/// import query. Virtual-module fixtures therefore import the ordinary
+/// POSIX spelling of the same file.
+fn virtual_import_path(path: &Path) -> String {
+    let canonical = path.canonicalize().unwrap();
+    let spelling = zfb_types::path_to_posix_string(&canonical);
+    spelling
+        .strip_prefix("//?/")
+        .filter(|rest| {
+            let bytes = rest.as_bytes();
+            bytes.len() >= 3
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && bytes[2] == b'/'
+        })
+        .unwrap_or(&spelling)
+        .to_string()
+}
+
 /// Standard content-root dirs `bundle()` expects under a project.
 fn scaffold_project_dirs(project: &Path) {
     for d in ["pages", "content", "components", "layouts"] {
@@ -401,8 +420,8 @@ fn real_esbuild_virtual_imports_only_accept_materialized_injected_route_files() 
         format!(
             "import InjectedRoute from {}; import {{ helper }} from {}; \
              export function render() {{ return InjectedRoute() + ':' + helper; }}\n",
-            serde_json::to_string(&entrypoint.canonicalize().unwrap()).unwrap(),
-            serde_json::to_string(&helper.canonicalize().unwrap()).unwrap(),
+            serde_json::to_string(&virtual_import_path(&entrypoint)).unwrap(),
+            serde_json::to_string(&virtual_import_path(&helper)).unwrap(),
         ),
     )];
     let mut session = ShadowSession::new(&project).expect("shadow session");
@@ -460,7 +479,7 @@ fn real_esbuild_virtual_imports_only_accept_materialized_injected_route_files() 
     fs::write(&unrelated, "export const unrelated = 'UNRELATED_HIDDEN';\n").unwrap();
     input.plugin_virtual_modules[0].1.push_str(&format!(
         "export {{ unrelated }} from {};\n",
-        serde_json::to_string(&unrelated.canonicalize().unwrap()).unwrap(),
+        serde_json::to_string(&virtual_import_path(&unrelated)).unwrap(),
     ));
     let error = bundle_with_session(input, Some(&mut session))
         .expect_err("staging an injected route must not authorize an unrelated hidden sibling");

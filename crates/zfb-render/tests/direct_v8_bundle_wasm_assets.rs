@@ -19,6 +19,15 @@ fn write_wasm_asset(dir: &TempDir, name: &str) -> std::path::PathBuf {
     path
 }
 
+fn absolute_file_url(path: &Path) -> String {
+    let posix = zfb_types::path_to_posix_string(path);
+    if posix.starts_with('/') {
+        format!("file://{posix}")
+    } else {
+        format!("file:///{posix}")
+    }
+}
+
 fn bundle_importing_wasm(specifier: &str) -> String {
     format!(
         r#"
@@ -123,9 +132,10 @@ async fn bundle_wasm_import_rejects_encoded_traversal_and_absolute_file_urls() {
         "percent-decoded traversal must hit the containment guard: {traversal_error}"
     );
 
-    // `url` is not a zfb-render dependency; the fixture path is absolute,
-    // so this is the `file://` URL `Url::from_file_path` produces on Unix.
-    let absolute_specifier = format!("file://{}", outside.display());
+    // `url` is not a zfb-render dependency. Unix `/abs/outside.wasm` becomes
+    // `file:///abs/outside.wasm`; Windows `C:\abs\outside.wasm` becomes
+    // `file:///C:/abs/outside.wasm`.
+    let absolute_specifier = absolute_file_url(&outside);
     let absolute_error =
         load_failure(&asset_root, &bundle_importing_wasm(&absolute_specifier)).await;
     assert!(

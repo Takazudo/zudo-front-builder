@@ -815,7 +815,10 @@ fn raw_import_cannot_embed_an_unlisted_workspace_package() {
     let input = make_bundle_input(&project, "dist-unclaimed-raw", vec![], paths, vec![]);
     let error = bundle_with_session(input, None).unwrap_err().to_string();
     assert!(
-        error.contains("unclaimed or excluded") && error.contains("packages/unclaimed/secret.ts"),
+        error.contains("unclaimed or excluded")
+            && error
+                .replace('\\', "/")
+                .contains("packages/unclaimed/secret.ts"),
         "raw bytes from an unlisted package must be rejected before transform: {error}"
     );
 }
@@ -911,10 +914,8 @@ fn project_root_loose_json_via_wildcard_alias_is_staged_under_exclusions() {
     // A user file colliding with a reserved GENERATED name — must be skipped so
     // the generated file wins.
     write(&project.join("tsconfig.json"), "USER_TSCONFIG_SENTINEL\n");
-    let tsconfig_paths = BTreeMap::from([(
-        "@/*".to_string(),
-        vec![project.join("*").to_string_lossy().into_owned()],
-    )]);
+    let tsconfig_paths =
+        BTreeMap::from([("@/*".to_string(), vec![format!("{}/*", project.display())])]);
 
     let input = make_bundle_input(
         &project,
@@ -963,10 +964,8 @@ fn root_loose_raw_payload_is_preflighted_before_materialize() {
         &project.join("z-importer.ts"),
         "import payload from './a-payload.ts?raw';\nexport const value = payload;\n",
     );
-    let tsconfig_paths = BTreeMap::from([(
-        "@/*".to_string(),
-        vec![project.join("*").to_string_lossy().into_owned()],
-    )]);
+    let tsconfig_paths =
+        BTreeMap::from([("@/*".to_string(), vec![format!("{}/*", project.display())])]);
 
     let input = make_bundle_input(
         &project,
@@ -1001,10 +1000,8 @@ fn empty_exclude_does_not_stage_project_root_loose_files() {
     let root = tempfile::tempdir().unwrap();
     let project = write_standalone_project(root.path());
     write(&project.join("data.json"), "{ \"loose\": true }\n");
-    let tsconfig_paths = BTreeMap::from([(
-        "@/*".to_string(),
-        vec![project.join("*").to_string_lossy().into_owned()],
-    )]);
+    let tsconfig_paths =
+        BTreeMap::from([("@/*".to_string(), vec![format!("{}/*", project.display())])]);
 
     let input = make_bundle_input(&project, "dist-empty", vec![], tsconfig_paths, vec![]);
     let mut session = ShadowSession::new(&input.project_root).unwrap();
@@ -1038,10 +1035,8 @@ fn root_claimed_workspace_empty_exclude_stages_project_root_loose_files() {
         "{ \"name\": \"host\", \"private\": true }\n",
     );
     write(&project.join("data.json"), "{ \"loose\": true }\n");
-    let tsconfig_paths = BTreeMap::from([(
-        "@/*".to_string(),
-        vec![project.join("*").to_string_lossy().into_owned()],
-    )]);
+    let tsconfig_paths =
+        BTreeMap::from([("@/*".to_string(), vec![format!("{}/*", project.display())])]);
 
     let input = make_bundle_input(&project, "dist-rootclaimed", vec![], tsconfig_paths, vec![]);
     let mut session = ShadowSession::new(&input.project_root).unwrap();

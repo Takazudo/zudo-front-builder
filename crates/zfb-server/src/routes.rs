@@ -3482,17 +3482,27 @@ mod tests {
     }
 
     /// Boundary round-trip (issues #1768, #5154) through the REAL serve
-    /// waterfall: a slug carrying `?`, a space, and a non-ASCII char is
-    /// stored on disk under its decoded name (`blog/a?b c\u{e9}/index.html`),
-    /// exactly as the renderer writes it. A request for the percent-encoded
-    /// URL must dispatch through the waterfall and serve those bytes.
+    /// waterfall: a slug carrying a space and a non-ASCII char (and, on Unix,
+    /// `?`) is stored on disk under its decoded name, exactly as the renderer
+    /// writes it. A request for the percent-encoded URL must dispatch through
+    /// the waterfall and serve those bytes. Windows cannot create a filename
+    /// containing `?` (os error 123), so that host keeps the space and
+    /// non-ASCII characters that still require percent-encoding.
     #[tokio::test]
     async fn serve_waterfall_round_trips_special_char_slug() {
         use tempfile::TempDir;
 
         let html_dir = TempDir::new().expect("html tempdir");
-        // Decoded output path for slug `a?b c\u{e9}` (`?`+space+non-ASCII).
-        let page_dir = html_dir.path().join("blog").join("a?b c\u{e9}");
+        // Decoded output path for a slug with a space and a non-ASCII char.
+        // Unix also stores `?` in the decoded name (`a?b c\u{e9}`); Windows
+        // cannot create that filename (os error 123), so the Windows fixture
+        // keeps the space and non-ASCII characters that still require
+        // percent-encoding on the request URL.
+        #[cfg(windows)]
+        let (slug_dir, request_uri) = ("ab c\u{e9}", "/blog/ab%20c%C3%A9");
+        #[cfg(not(windows))]
+        let (slug_dir, request_uri) = ("a?b c\u{e9}", "/blog/a%3Fb%20c%C3%A9");
+        let page_dir = html_dir.path().join("blog").join(slug_dir);
         std::fs::create_dir_all(&page_dir).expect("mk canonical page dir");
         std::fs::write(
             page_dir.join("index.html"),
@@ -3508,7 +3518,7 @@ mod tests {
         let resp = router
             .oneshot(
                 Request::builder()
-                    .uri("/blog/a%3Fb%20c%C3%A9")
+                    .uri(request_uri)
                     .body(Body::empty())
                     .unwrap(),
             )

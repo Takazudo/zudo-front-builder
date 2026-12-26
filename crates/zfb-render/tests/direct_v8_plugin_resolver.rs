@@ -23,6 +23,17 @@
 
 use std::path::PathBuf;
 
+fn nonexistent_alias_target() -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(r"C:\nonexistent\path\ghost.js")
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from("/nonexistent/path/ghost.js")
+    }
+}
+
 use tempfile::TempDir;
 use zfb_render::{BundleModuleLoader, EmbeddedV8RenderHost, HttpRequestLike, PluginRegistryHooks};
 
@@ -138,11 +149,7 @@ async fn alias_is_exact_match_only() {
 async fn alias_missing_target_file_surfaces_error_with_plugin_name() {
     let mut hooks = PluginRegistryHooks::new();
     // Point the alias to a non-existent file.
-    hooks.add_alias(
-        "@ghost/lib",
-        PathBuf::from("/nonexistent/path/ghost.js"),
-        "ghost-plugin",
-    );
+    hooks.add_alias("@ghost/lib", nonexistent_alias_target(), "ghost-plugin");
 
     let loader = BundleModuleLoader::new().with_plugin_hooks(hooks);
     let mut host = EmbeddedV8RenderHost::with_loader(loader).expect("host boot");

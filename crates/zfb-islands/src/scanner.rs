@@ -81,7 +81,10 @@ use zfb_plugin_resolver::{
     read_tsconfig_paths, resolve_raw_target_with_aliases, RawImportAliasContext, TsConfigPaths,
     TsPathAlias,
 };
-use zfb_types::{has_node_modules_segment, normalize_path_lexical};
+use zfb_types::{
+    authored_path_is_absolute, has_node_modules_segment, import_specifier_query,
+    import_specifier_suffix_start, normalize_path_lexical,
+};
 
 use crate::bundler::Island;
 
@@ -1655,7 +1658,7 @@ impl Resolver for FsResolver {
 
     fn resolve_raw(&self, importer_dir: &Path, specifier: &str) -> Option<PathBuf> {
         if !(specifier.starts_with("./") || specifier.starts_with("../")) {
-            if Path::new(specifier).is_absolute() {
+            if authored_path_is_absolute(specifier) {
                 return None;
             }
             let context = self.raw_alias_context.as_ref()?;
@@ -3507,7 +3510,11 @@ fn supported_raw_form(reason: impl AsRef<str>) -> String {
 }
 
 fn query_suffix(specifier: &str) -> Option<&str> {
-    specifier.split_once('?').map(|(_, query)| query)
+    import_specifier_query(specifier)
+}
+
+fn specifier_path_has_query_marker(specifier: &str) -> bool {
+    specifier[import_specifier_suffix_start(specifier)..].contains('?')
 }
 
 /// Collect typed import-style edges. Ordinary JS module edges are traversed;
@@ -3535,7 +3542,9 @@ fn collect_import_edges(module: &Module) -> std::result::Result<Vec<CollectedImp
                 match query_suffix(&specifier) {
                     None => out.push(CollectedImportEdge::Module(specifier)),
                     Some("raw")
-                        if !specifier[..specifier.len() - "raw".len() - 1].contains('?') =>
+                        if !specifier_path_has_query_marker(
+                            &specifier[..specifier.len() - "raw".len() - 1],
+                        ) =>
                     {
                         if import_decl.specifiers.len() != 1
                             || !matches!(import_decl.specifiers[0], ImportSpecifier::Default(_))
@@ -3550,7 +3559,7 @@ fn collect_import_edges(module: &Module) -> std::result::Result<Vec<CollectedImp
                             .strip_suffix("?raw")
                             .expect("exact raw query")
                             .to_string();
-                        if Path::new(&target).is_absolute() {
+                        if authored_path_is_absolute(&target) {
                             return Err(supported_raw_form(format!(
                                 "raw import target {target:?} is absolute"
                             )));
@@ -3558,7 +3567,9 @@ fn collect_import_edges(module: &Module) -> std::result::Result<Vec<CollectedImp
                         out.push(CollectedImportEdge::Raw(target));
                     }
                     Some("url")
-                        if !specifier[..specifier.len() - "url".len() - 1].contains('?') =>
+                        if !specifier_path_has_query_marker(
+                            &specifier[..specifier.len() - "url".len() - 1],
+                        ) =>
                     {
                         if import_decl.specifiers.len() != 1
                             || !matches!(import_decl.specifiers[0], ImportSpecifier::Default(_))
@@ -3570,7 +3581,7 @@ fn collect_import_edges(module: &Module) -> std::result::Result<Vec<CollectedImp
                             )));
                         }
                         let target = specifier.strip_suffix("?url").expect("exact URL query");
-                        if Path::new(target).is_absolute()
+                        if authored_path_is_absolute(target)
                             || !(target.starts_with("./") || target.starts_with("../"))
                         {
                             return Err(supported_raw_form(format!(
@@ -3695,7 +3706,7 @@ fn find_unsupported_query_call(module: &Module) -> Option<String> {
             fn visit_str(&mut self, node: &swc_core::ecma::ast::Str) {
                 if self.fragment.is_none() {
                     let value = atom_to_string(&node.value);
-                    if value.contains('?') {
+                    if import_specifier_query(&value).is_some() {
                         self.fragment = Some(value);
                     }
                 }
@@ -3704,7 +3715,7 @@ fn find_unsupported_query_call(module: &Module) -> Option<String> {
             fn visit_tpl_element(&mut self, node: &swc_core::ecma::ast::TplElement) {
                 if self.fragment.is_none() {
                     let value = node.raw.to_string();
-                    if value.contains('?') {
+                    if import_specifier_query(&value).is_some() {
                         self.fragment = Some(value);
                     }
                 }
@@ -3825,7 +3836,7 @@ mod tests {
             .iter()
             .map(|i| {
                 (
-                    i.source_path.to_string_lossy().to_string(),
+                    zfb_types::path_to_posix_string(&i.source_path),
                     i.component_name.clone(),
                 )
             })

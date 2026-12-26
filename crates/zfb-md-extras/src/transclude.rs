@@ -516,7 +516,7 @@ fn resolve_and_expand(
 
     // ── Reject absolute paths ───────────────────────────────────────────────
     let raw_path = Path::new(&attrs.file);
-    if raw_path.is_absolute() {
+    if zfb_types::authored_path_is_absolute(&attrs.file) {
         emit_error(
             ctx,
             site,

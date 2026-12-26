@@ -1214,7 +1214,7 @@ mod tests {
             );
             if path == "__paths__/foo.tsx" {
                 assert!(err.to_string().contains("/__paths__/foo"));
-                assert!(err.to_string().contains(path));
+                assert!(err.to_string().replace('\\', "/").contains(path), "{}", err);
             }
         }
 

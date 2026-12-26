@@ -78,6 +78,103 @@ pub fn path_to_posix_string(p: &Path) -> String {
     }
 }
 
+/// True when an authored path or import specifier is absolute.
+///
+/// Host `Path::is_absolute` is not enough: `/etc/passwd` and `/tmp/x` are
+/// POSIX-absolute on every OS, but Windows treats a leading `/` as
+/// root-relative to the current drive. Authored markdown includes, `?raw`
+/// targets, and tsconfig `paths` values use those spellings on every host,
+/// so a leading `/` (and, on Windows, a leading `\` or `C:` drive prefix)
+/// counts as absolute.
+pub fn authored_path_is_absolute(path: &str) -> bool {
+    if path.starts_with('/') || Path::new(path).is_absolute() {
+        return true;
+    }
+    if cfg!(windows) {
+        if path.starts_with('\\') {
+            return true;
+        }
+        let bytes = path.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return true;
+        }
+    }
+    false
+}
+
+/// Byte offset of the first `?` or `#` that can start an import query or
+/// fragment. The `?` inside a Windows verbatim prefix (`\\?\` or `//?/`)
+/// belongs to the path, so the search starts after that prefix.
+pub fn import_specifier_suffix_start(specifier: &str) -> usize {
+    if specifier.starts_with(r"\\?\") || specifier.starts_with("//?/") {
+        4
+    } else {
+        0
+    }
+}
+
+/// Split an import specifier into its path and optional `?query`.
+pub fn split_import_specifier_query(specifier: &str) -> (&str, Option<&str>) {
+    let body_start = import_specifier_suffix_start(specifier);
+    match specifier[body_start..].find('?') {
+        Some(index) => {
+            let at = body_start + index;
+            (&specifier[..at], Some(&specifier[at + 1..]))
+        }
+        None => (specifier, None),
+    }
+}
+
+/// `?query` suffix of an import specifier, if any.
+pub fn import_specifier_query(specifier: &str) -> Option<&str> {
+    split_import_specifier_query(specifier).1
+}
+
+/// True when `specifier` carries a `?` outside a Windows verbatim prefix.
+pub fn import_specifier_has_query(specifier: &str) -> bool {
+    import_specifier_query(specifier).is_some()
+}
+
+/// Ordinary drive spelling of a Windows path.
+///
+/// `canonicalize` returns `\\?\C:\...`. Replacing `\` with `/` yields
+/// `//?/C:/...`, which Windows parses as UNC (`?` / `C:`) rather than a
+/// drive path, so `starts_with` against either spelling fails. Dropping a
+/// verbatim disk prefix makes `C:\proj` and `\\?\C:\proj` the same tree.
+/// UNC, device, and non-Windows paths stay unchanged.
+pub fn ordinary_disk_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let unified = path.to_string_lossy().replace('/', "\\");
+        if let Some(rest) = unified.strip_prefix(r"\\?\") {
+            let bytes = rest.as_bytes();
+            if bytes.len() >= 2
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && (bytes.len() == 2 || bytes[2] == b'\\')
+            {
+                return PathBuf::from(rest);
+            }
+        }
+        path.to_path_buf()
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_path_buf()
+    }
+}
+
+/// POSIX spelling of [`ordinary_disk_path`].
+pub fn ordinary_posix_path_string(path: &Path) -> String {
+    path_to_posix_string(&ordinary_disk_path(path))
+}
+
+/// True when `path` is `root` or a descendant, ignoring a Windows verbatim
+/// disk prefix on either side.
+pub fn path_is_within(path: &Path, root: &Path) -> bool {
+    ordinary_disk_path(path).starts_with(ordinary_disk_path(root))
+}
+
 // ── node_modules path detection ───────────────────────────────────────────────
 
 /// True when any path component is literally `node_modules` — i.e. the path
@@ -327,6 +424,71 @@ mod tests {
             path_to_posix_string(Path::new("sub/dir/file.ts")),
             "sub/dir/file.ts"
         );
+    }
+
+    #[test]
+    fn authored_path_is_absolute_rejects_posix_roots_on_every_host() {
+        assert!(authored_path_is_absolute("/etc/passwd"));
+        assert!(authored_path_is_absolute("/tmp/x.txt"));
+        assert!(!authored_path_is_absolute("./rel.md"));
+        assert!(!authored_path_is_absolute("src/data.json"));
+        if cfg!(windows) {
+            assert!(authored_path_is_absolute(r"C:\Windows\notepad.exe"));
+            assert!(authored_path_is_absolute(r"\\server\share\file"));
+        }
+    }
+
+    #[test]
+    fn split_import_specifier_query_skips_verbatim_prefix_question_mark() {
+        assert_eq!(
+            split_import_specifier_query(r"\\?\C:\proj\a.ts"),
+            (r"\\?\C:\proj\a.ts", None)
+        );
+        assert_eq!(
+            split_import_specifier_query(r"\\?\C:\proj\a.txt?raw"),
+            (r"\\?\C:\proj\a.txt", Some("raw"))
+        );
+        assert_eq!(
+            split_import_specifier_query("//?/C:/proj/a.txt?raw"),
+            ("//?/C:/proj/a.txt", Some("raw"))
+        );
+        assert_eq!(
+            split_import_specifier_query("./file.ext?raw"),
+            ("./file.ext", Some("raw"))
+        );
+        assert!(!import_specifier_has_query(r"\\?\C:\proj\a.ts"));
+        assert!(import_specifier_has_query("./file.ext?url"));
+    }
+
+    #[test]
+    fn ordinary_disk_path_strips_verbatim_drive_prefix_on_windows() {
+        if cfg!(windows) {
+            assert_eq!(
+                ordinary_disk_path(Path::new(r"\\?\C:\proj\src")),
+                PathBuf::from(r"C:\proj\src")
+            );
+            assert_eq!(
+                ordinary_posix_path_string(Path::new(r"\\?\C:\proj\src")),
+                "C:/proj/src"
+            );
+            assert!(path_is_within(
+                Path::new("C:/proj/src/data.txt"),
+                Path::new(r"\\?\C:\proj")
+            ));
+            assert_eq!(
+                ordinary_disk_path(Path::new(r"\\?\UNC\server\share\file")),
+                PathBuf::from(r"\\?\UNC\server\share\file")
+            );
+        } else {
+            assert_eq!(
+                ordinary_posix_path_string(Path::new("/proj/src")),
+                "/proj/src"
+            );
+            assert!(path_is_within(
+                Path::new("/proj/src/data.txt"),
+                Path::new("/proj")
+            ));
+        }
     }
 
     // ── has_node_modules_segment ──────────────────────────────────────────────

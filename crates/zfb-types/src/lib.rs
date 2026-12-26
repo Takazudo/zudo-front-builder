@@ -37,8 +37,10 @@ pub use client_scripts::{
 };
 pub use first_party::{claimed_workspace_member_names, first_party_root_for};
 pub use helpers::{
-    ancestor_node_modules_dirs, canonicalize_existing_prefix, escape_html,
-    has_node_modules_segment, json_string, normalize_path_lexical, path_to_posix_string,
+    ancestor_node_modules_dirs, authored_path_is_absolute, canonicalize_existing_prefix,
+    escape_html, has_node_modules_segment, import_specifier_has_query, import_specifier_query,
+    import_specifier_suffix_start, json_string, normalize_path_lexical, ordinary_disk_path,
+    ordinary_posix_path_string, path_is_within, path_to_posix_string, split_import_specifier_query,
 };
 pub use long_path::{current_dir_long, long_path_spelling};
 pub use module_workers::{

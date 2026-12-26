@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use zfb_types::path_to_posix_string;
+use zfb_types::{authored_path_is_absolute, ordinary_posix_path_string, path_to_posix_string};
 
 mod raw_alias;
 mod virtual_file;
@@ -1013,7 +1013,9 @@ pub fn collect_tsconfig_dependency_chain(config_file: &Path) -> Result<Vec<PathB
 /// Already-absolute targets are returned unchanged.
 pub fn resolve_tsconfig_path_target(base_dir: &Path, target: &str) -> String {
     // Already-absolute targets bypass baseUrl in TypeScript and esbuild.
-    if Path::new(target).is_absolute() {
+    // POSIX-absolute spellings (`/abs/foo`) count on Windows too: authored
+    // tsconfig values use that form, and `Path::is_absolute` is false there.
+    if authored_path_is_absolute(target) {
         return target.to_string();
     }
     // Split off a trailing `/*` wildcard suffix before path-joining.
@@ -1033,7 +1035,10 @@ pub fn resolve_tsconfig_path_target(base_dir: &Path, target: &str) -> String {
         base_dir.join(clean_prefix)
     };
     let abs = normalize_lexical_path(&abs);
-    let mut out = abs.to_string_lossy().into_owned();
+    // Canonical Windows roots are `\\?\C:\...`. POSIX conversion of that
+    // spelling is `//?/C:/...`, which Path parses as UNC, so emit the
+    // ordinary drive form esbuild and `starts_with` both accept.
+    let mut out = ordinary_posix_path_string(&abs);
     out.push_str(suffix);
     out
 }
@@ -1938,7 +1943,7 @@ mod tests {
 
         // Targets should be absolute, anchored at the project root.
         let at_star = &result["@/*"];
-        let expected_target = format!("{}/src/*", root.display());
+        let expected_target = format!("{}/src/*", path_to_posix_string(root));
         assert_eq!(
             at_star,
             &vec![expected_target.clone()],
@@ -2012,7 +2017,7 @@ mod tests {
         // Targets must be absolute, anchored at the root (where tsconfig.base.json
         // lives — that's the config that declared paths, so it's the anchor).
         let at_star = &result["@/*"];
-        let expected = format!("{}/src/*", root.display());
+        let expected = format!("{}/src/*", path_to_posix_string(root));
         assert_eq!(at_star, &vec![expected], "@/* target must be absolute");
     }
 
@@ -2039,7 +2044,7 @@ mod tests {
         let result = read_tsconfig_paths_into_map(root);
         assert_eq!(
             result["@pick/*"],
-            vec![root.join("second/*").to_string_lossy().into_owned()]
+            vec![format!("{}/*", path_to_posix_string(&root.join("second")))]
         );
     }
 
@@ -2204,10 +2209,10 @@ mod tests {
         let result = read_tsconfig_paths_into_map(root);
         assert_eq!(
             result["@merged/*"],
-            vec![root
-                .join("later-base/feature/*")
-                .to_string_lossy()
-                .into_owned()]
+            vec![format!(
+                "{}/*",
+                path_to_posix_string(&root.join("later-base/feature"))
+            )]
         );
     }
 
@@ -2235,10 +2240,10 @@ mod tests {
         let result = read_tsconfig_paths_into_map(root);
         assert_eq!(
             result["@merged/*"],
-            vec![root
-                .join("early-base/feature/*")
-                .to_string_lossy()
-                .into_owned()],
+            vec![format!(
+                "{}/*",
+                path_to_posix_string(&root.join("early-base/feature"))
+            )],
             "pinned esbuild retains an earlier parent's baseUrl for a later parent's paths"
         );
     }
@@ -2269,7 +2274,7 @@ mod tests {
         let user = read_tsconfig_paths_into_map(root);
         assert_eq!(
             user["virtual:owned"],
-            vec![package.join("owned.ts").to_string_lossy().into_owned()]
+            vec![path_to_posix_string(&package.join("owned.ts"))]
         );
         let resolver = build_resolver_inputs(
             &[],
@@ -2312,7 +2317,7 @@ mod tests {
         assert!(result.contains_key("@/*"), "missing @/*; got {result:?}");
 
         let targets = &result["@/*"];
-        let expected = format!("{}/src/*", root.display());
+        let expected = format!("{}/src/*", path_to_posix_string(root));
         assert_eq!(
             targets,
             &vec![expected.clone()],
@@ -2381,7 +2386,7 @@ mod tests {
         assert!(result.contains_key("@/*"), "missing @/*; got {result:?}");
 
         let targets = &result["@/*"];
-        let expected = format!("{}/config/lib/src/*", root.display());
+        let expected = format!("{}/config/lib/src/*", path_to_posix_string(root));
         assert_eq!(
             targets,
             &vec![expected.clone()],
