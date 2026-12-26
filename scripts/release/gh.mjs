@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { cliLaunch } from "../win32-cli.mjs";
 
 export const DEFAULT_REPO = "Takazudo/zudo-front-builder";
 
@@ -22,12 +23,14 @@ export class GhError extends Error {
 }
 
 export function execGh(args, { input } = {}) {
+  const launch = cliLaunch("gh", args);
   try {
-    return execFileSync("gh", args, {
+    return execFileSync(launch.command, launch.args, {
       encoding: "utf8",
       input,
       stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       maxBuffer: 256 * 1024 * 1024,
+      windowsVerbatimArguments: launch.windowsVerbatimArguments,
     });
   } catch (error) {
     throw new GhError(args, error);

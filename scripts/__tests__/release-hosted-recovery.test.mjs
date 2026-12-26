@@ -16,6 +16,8 @@
 // child process while the fake registry answers in this process, so this suite
 // runs in the scripts-subprocess project.
 import { execFile, execFileSync } from "node:child_process";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { bashPath, prependPath, spawnCli, writeWin32CmdShim } from "../win32-cli.mjs";
 import {
   chmodSync,
   cpSync,
@@ -109,13 +111,50 @@ function packRun(root, { real = true } = {}) {
   const workspace = fakePackRun(root, { wasm: wasmFiles(V) }).run;
   return (command, args, { cwd }) => {
     if (command !== "npm" || !real) return workspace(command, args, { cwd });
-    return execFileSync("npm", args, {
+    const result = spawnCli("npm", args, {
       cwd,
       encoding: "utf8",
       env: { ...process.env, npm_config_cache: ctx.npmCache, npm_config_update_notifier: "false" },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      const error = new Error(`npm ${args.join(" ")} failed (${result.status})`);
+      error.stdout = result.stdout;
+      error.stderr = result.stderr;
+      throw error;
+    }
+    // Windows npm pack records 0644: the filesystem has no Unix execute bit.
+    // Restore the 0755 mode release.yml's Linux pack job writes into the tarball.
+    if (process.platform === "win32") {
+      const report = JSON.parse(result.stdout);
+      const packed = Array.isArray(report) ? report[0] : Object.values(report)[0];
+      const dest = args[args.indexOf("--pack-destination") + 1];
+      const tarball = join(dest, packed.filename.split(/[/\\]/).at(-1));
+      writeFileSync(tarball, rewritePackedZfbMode(readFileSync(tarball)));
+    }
+    return result.stdout;
   };
+}
+
+function rewritePackedZfbMode(gzBytes) {
+  const tar = Buffer.from(gunzipSync(gzBytes));
+  let offset = 0;
+  while (offset + 512 <= tar.length) {
+    const header = tar.subarray(offset, offset + 512);
+    if (header.every((b) => b === 0)) break;
+    const name = header.subarray(0, 100).toString("utf8").replace(/\0.*$/, "");
+    const size = parseInt(header.subarray(124, 136).toString("utf8"), 8) || 0;
+    if (name === "package/zfb") {
+      tar.write("0000755\0", offset + 100, 8, "ascii");
+      tar.fill(0x20, offset + 148, offset + 156);
+      let sum = 0;
+      for (let i = 0; i < 512; i++) sum += tar[offset + i];
+      tar.write(`${sum.toString(8).padStart(6, "0")}\0 `, offset + 148, 8, "ascii");
+    }
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+  return gzipSync(tar);
 }
 
 function pack(root, mode, hostedIdentity, { real = true } = {}) {
@@ -168,6 +207,8 @@ process.exit(97);
   );
   chmodSync(join(bin, "npm"), 0o755);
   chmodSync(join(bin, "gh"), 0o755);
+  writeWin32CmdShim(bin, "npm");
+  writeWin32CmdShim(bin, "gh");
   return bin;
 }
 
@@ -186,13 +227,13 @@ function publish(mode, out, identityPath, registryUrl) {
     ),
   );
   Object.assign(env, {
-    PATH: `${ctx.bin}:${process.env.PATH}`,
+    PATH: prependPath(ctx.bin),
     HOME: scratch("zfb-replay-home-"),
     ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.invalid/token",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "dummy",
-    REPLAY_PUBLISH_LOG: log,
-    REPLAY_PUBLISHED_DIR: published,
-    REPLAY_GH_DATA: ctx.ghData,
+    REPLAY_PUBLISH_LOG: bashPath(log),
+    REPLAY_PUBLISHED_DIR: bashPath(published),
+    REPLAY_GH_DATA: bashPath(ctx.ghData),
     ZFB_RELEASE_REPO: REPO,
     ZFB_PUBLISH_TARBALLS_DIR: out,
     ZFB_RELEASE_SOURCE_COMMIT: ctx.source,

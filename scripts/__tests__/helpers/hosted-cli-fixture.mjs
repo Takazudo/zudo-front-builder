@@ -3,6 +3,7 @@
 // GitHub transport (Release assets, Actions artifacts, runs, job logs) and an
 // npm registry served over loopback HTTP. Nothing reaches GitHub or npm.
 import { execFileSync } from "node:child_process";
+import { crc32, gunzipSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -22,6 +23,7 @@ import {
   canonicalChecksum,
   checksumName,
 } from "../../release/hosted-cli-contract.mjs";
+import { tarArgs } from "../../win32-cli.mjs";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export const TARGETS = Object.keys(HOSTED_TARGETS);
@@ -45,6 +47,34 @@ export function binaryBytes(build, target, size = 4096) {
   return out;
 }
 
+/** Uncompressed single-entry zip matching hosted-cli-contract's reader. */
+function storeZip(name, data) {
+  const nameBuf = Buffer.from(name, "latin1");
+  const crc = crc32(data);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(nameBuf.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(data.length, 20);
+  central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(nameBuf.length, 28);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(46 + nameBuf.length, 12);
+  eocd.writeUInt32LE(30 + nameBuf.length + data.length, 16);
+  return Buffer.concat([local, nameBuf, data, central, nameBuf, eocd]);
+}
+
 /** A real archive, built exactly like release.yml's build job does. */
 export function makeArchive(target, binary) {
   const spec = HOSTED_TARGETS[target];
@@ -55,13 +85,36 @@ export function makeArchive(target, binary) {
   chmodSync(join(bin, spec.binary), 0o755);
   const out = join(dir, `archive.${spec.ext}`);
   if (spec.ext === "zip") {
-    execFileSync("zip", ["-q", "-X", "-j", out, join(bin, spec.binary)]);
+    try {
+      execFileSync("zip", ["-q", "-X", "-j", out, join(bin, spec.binary)]);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      // Windows hosts often lack Info-ZIP; a store-method zip is enough for
+      // the hosted-cli-contract reader (single entry, method 0 or 8).
+      writeFileSync(out, storeZip(spec.binary, binary));
+    }
   } else {
-    execFileSync("tar", ["-C", bin, "-czf", out, spec.binary], {
+    execFileSync("tar", tarArgs(["-C", bin, "-czf", out, spec.binary]), {
       env: { ...process.env, COPYFILE_DISABLE: "1" },
     });
+    // Windows filesystems have no Unix execute bit, so bsdtar/GNU tar record
+    // 0666. The hosted-cli-contract reader requires the release.yml 0755 mode.
+    if (process.platform === "win32") {
+      writeFileSync(out, withUnixMode755(readFileSync(out)));
+    }
   }
   return readFileSync(out);
+}
+
+/** Rewrite the single ustar member mode to 0755 and fix the header checksum. */
+function withUnixMode755(gzBytes) {
+  const tar = Buffer.from(gunzipSync(gzBytes));
+  tar.write("0000755\0", 100, 8, "ascii");
+  tar.fill(0x20, 148, 156);
+  let sum = 0;
+  for (let i = 0; i < 512; i++) sum += tar[i];
+  tar.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, 8, "ascii");
+  return gzipSync(tar);
 }
 
 /** One build of all three hosted targets: archive, checksum, binary and addon bytes. */
@@ -164,7 +217,7 @@ export function fakeGitHub(state) {
     }
     if (a0 === "release" && a1 === "upload") {
       for (const path of args.slice(5)) {
-        const name = path.split("/").at(-1);
+        const name = path.split(/[/\\]/).at(-1);
         uploads.push(name);
         state.release[name] = readFileSync(path);
       }

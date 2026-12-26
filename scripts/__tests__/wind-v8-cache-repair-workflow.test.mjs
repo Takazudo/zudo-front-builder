@@ -75,10 +75,10 @@ function snapshot(base) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) {
-        entries.push(`${relative(base, path)}/`);
+        entries.push(`${relative(base, path).replaceAll("\\", "/")}/`);
         walk(path);
       } else {
-        entries.push(relative(base, path));
+        entries.push(relative(base, path).replaceAll("\\", "/"));
       }
     }
   };

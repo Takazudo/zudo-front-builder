@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { prependPath } from "../win32-cli.mjs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { assetNames } from "../darwin-artifact-contract.mjs";
 import { place, preparePlacement } from "../release/place-darwin-carriers.mjs";
@@ -83,7 +84,7 @@ function admit(assetsDir, { commit = source.commit, tree = source.tree, repo = s
     ],
     {
       ...process.env,
-      PATH: `${fakeBin}:${process.env.PATH}`,
+      PATH: prependPath(fakeBin),
       FAKE_GH_ASSETS_DIR: assetsDir,
       FAKE_GH_LOG: log,
     },
@@ -171,7 +172,7 @@ describe("admit-release-darwin.sh", () => {
         "--out",
         out,
       ],
-      { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_GH_ASSETS_DIR: out },
+      { ...process.env, PATH: prependPath(fakeBin), FAKE_GH_ASSETS_DIR: out },
     );
     expect(result.status).toBe(2);
   });
@@ -192,7 +193,7 @@ describe("admit-release-darwin.sh", () => {
         "--out",
         join(tmp("zfb-x-"), "o"),
       ],
-      { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` },
+      { ...process.env, PATH: prependPath(fakeBin) },
     );
     expect(result.status).toBe(2);
   });
@@ -226,7 +227,9 @@ describe("place-darwin-carriers", () => {
       [X64, "packages/zfb-darwin-x64"],
     ]) {
       const binary = join(root, dir, "zfb");
-      expect(statSync(binary).mode & 0o777).toBe(0o755);
+      // Windows does not store POSIX execute bits; chmod 0755 is a no-op there.
+      if (process.platform !== "win32") expect(statSync(binary).mode & 0o777).toBe(0o755);
+      else expect(statSync(binary).isFile()).toBe(true);
       expect(readFileSync(join(root, dir, "zfb-css.node"))).toEqual(
         readFileSync(join(inputs, assetNames(VERSION, target).addon)),
       );

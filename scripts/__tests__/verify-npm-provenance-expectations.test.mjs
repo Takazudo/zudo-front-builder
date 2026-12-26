@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { prependPath, writeWin32CmdShim } from "../win32-cli.mjs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vite-plus/test";
@@ -299,11 +300,13 @@ describe("CLI exit codes", () => {
       `#!/bin/sh\necho '{"truncated":false,"tree":[{"path":"packages/zfb-slugify/package.json","type":"blob"}]}'\n`,
       { mode: 0o755 },
     );
+    writeWin32CmdShim(bin, "npm");
+    writeWin32CmdShim(bin, "gh");
     return spawnSync(process.execPath, [script, "--expectations", file], {
       encoding: "utf8",
       env: {
         ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
+        PATH: prependPath(bin),
         ZFB_RELEASE_SOURCE_COMMIT: "a".repeat(40),
         ZFB_RELEASE_VERSION: "1.0.0",
         NPM_PROVENANCE_VERIFY_ATTEMPTS: "1",

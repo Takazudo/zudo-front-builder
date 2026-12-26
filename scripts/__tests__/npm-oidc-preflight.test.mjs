@@ -2,6 +2,7 @@
 // release-path registry write runs first. Every dependency (env, files, npm) is
 // injected, so no test reads this machine's real npm config.
 
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -24,9 +25,9 @@ function run({
   npmFails = false,
 } = {}) {
   return npmOidcPreflight({
-    env: { HOME: "/home/runner", ...env },
-    cwd: "/work/repo/packages/zfb",
-    home: "/home/runner",
+    env: { HOME: resolve("/home/runner"), ...env },
+    cwd: resolve("/work/repo/packages/zfb"),
+    home: resolve("/home/runner"),
     fileExists: (p) => Object.hasOwn(files, p),
     readFile: (p) => files[p],
     npm: (args) => {
@@ -69,22 +70,26 @@ describe("npmOidcPreflight", () => {
 
   it("refuses an _authToken in an .npmrc above the working directory (setup-node style)", () => {
     const problems = run({
-      files: { "/work/repo/.npmrc": "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n" },
+      files: {
+        [join(resolve("/work/repo"), ".npmrc")]:
+          "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n",
+      },
     });
-    expect(problems.join("\n")).toMatch(
-      /\/work\/repo\/\.npmrc defines \/\/registry\.npmjs\.org\/:_authToken/,
+    expect(problems.join("\n")).toContain(
+      `${join(resolve("/work/repo"), ".npmrc")} defines //registry.npmjs.org/:_authToken`,
     );
   });
 
   it("refuses credentials in NPM_CONFIG_USERCONFIG and pnpm's auth.ini", () => {
     const problems = run({
-      env: { ...OIDC, NPM_CONFIG_USERCONFIG: "/tmp/runner/.npmrc" },
+      env: { ...OIDC, NPM_CONFIG_USERCONFIG: resolve("/tmp/runner/.npmrc") },
       files: {
-        "/tmp/runner/.npmrc": "_auth=abc\n",
-        "/home/runner/.config/pnpm/auth.ini": "//registry.npmjs.org/:_authToken=abc\n",
+        [resolve("/tmp/runner/.npmrc")]: "_auth=abc\n",
+        [join(resolve("/home/runner"), ".config", "pnpm", "auth.ini")]:
+          "//registry.npmjs.org/:_authToken=abc\n",
       },
     });
-    expect(problems.join("\n")).toMatch(/\/tmp\/runner\/\.npmrc defines _auth/);
+    expect(problems.join("\n")).toContain(`${resolve("/tmp/runner/.npmrc")} defines _auth`);
     expect(problems.join("\n")).toMatch(/auth\.ini defines/);
   });
 
@@ -113,7 +118,10 @@ describe("npmOidcPreflight", () => {
   it("never echoes a credential value", () => {
     const problems = run({
       env: { ...OIDC, NPM_TOKEN: "npm_SECRETVALUE" },
-      files: { "/work/repo/.npmrc": "//registry.npmjs.org/:_authToken=npm_OTHERSECRET\n" },
+      files: {
+        [join(resolve("/work/repo"), ".npmrc")]:
+          "//registry.npmjs.org/:_authToken=npm_OTHERSECRET\n",
+      },
     });
     expect(problems.join("\n")).not.toMatch(/SECRETVALUE|OTHERSECRET/);
   });

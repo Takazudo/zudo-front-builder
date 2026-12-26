@@ -101,7 +101,8 @@ function listFiles(dir) {
   const files = {};
   if (!existsSync(dir)) return files;
   walk(dir, (path, entry) => {
-    if (entry.isFile()) files[relative(dir, path)] = readFileSync(path, "utf8");
+    if (entry.isFile())
+      files[relative(dir, path).replaceAll("\\", "/")] = readFileSync(path, "utf8");
   });
   return files;
 }

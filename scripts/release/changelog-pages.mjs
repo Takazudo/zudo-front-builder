@@ -106,7 +106,7 @@ export function createPages({ version, lanes, date, root = REPO_ROOT }) {
   const existing = targets.filter(({ path }) => existsSync(path));
   if (existing.length > 0) {
     throw new ChangelogError(
-      `page already exists: ${existing.map(({ path }) => relative(root, path)).join(", ")}`,
+      `page already exists: ${existing.map(({ path }) => relative(root, path).replaceAll("\\", "/")).join(", ")}`,
     );
   }
 
@@ -136,7 +136,7 @@ export function releaseNotes({ version, root = REPO_ROOT }) {
     const path = pagePath(lane, version, root);
     let body = UNCHANGED_BODY;
     if (existsSync(path)) {
-      body = pageBody(relative(root, path), readFileSync(path, "utf8"));
+      body = pageBody(relative(root, path).replaceAll("\\", "/"), readFileSync(path, "utf8"));
       pages += 1;
     }
     sections.push(`## ${heading}\n\n${body}`);
@@ -166,7 +166,7 @@ export function main(argv, { root = REPO_ROOT, stdout = process.stdout } = {}) {
   const { command, version, lanes, date } = parseArgs(argv);
   if (command === "create") {
     for (const { path } of createPages({ version, lanes, date, root })) {
-      stdout.write(`${relative(root, path)}\n`);
+      stdout.write(`${relative(root, path).replaceAll("\\", "/")}\n`);
     }
   } else if (command === "notes" && lanes.length === 0) {
     stdout.write(releaseNotes({ version, root }));

@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { prependPath } from "../win32-cli.mjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { installFakeGh } from "./helpers/fake-gh.mjs";
 import { gitFixtureSync } from "./helpers/git-fixture.mjs";
@@ -160,7 +161,7 @@ describe("verify-release-source.sh", () => {
     run(verifier, {
       cwd: repo,
       env: {
-        PATH: `${fakeBin}:${process.env.PATH}`,
+        PATH: prependPath(fakeBin),
         CONTROL_SHA: "c".repeat(40),
         WORKFLOW_REF: "Takazudo/zudo-front-builder/.github/workflows/release.yml@refs/heads/main",
         FAKE_GH_RELEASE_JSON: release(),

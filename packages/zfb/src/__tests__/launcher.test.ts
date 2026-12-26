@@ -155,7 +155,9 @@ describe("launcher EACCES surfacing (issue #447)", () => {
     // Write a dummy binary (content irrelevant — it won't execute).
     writeFileSync(fakeBinPath, "#!/bin/sh\necho hi\n");
 
-    // Intentionally set 0644 (no execute bit) to reproduce the pnpm-publish bug.
+    // Unix: 0644 reproduces the pnpm-publish bug (spawn EACCES). Windows has no
+    // execute bit; a non-PE `zfb.exe` is the equivalent unusable install and
+    // must still surface as "not executable" with the binary path.
     chmodSync(fakeBinPath, 0o644);
 
     // Write a minimal package.json so require.resolve can find the package.

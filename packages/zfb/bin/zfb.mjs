@@ -93,7 +93,31 @@ if (!existsSync(binPath)) {
 // wiring) is explicitly OUT OF SCOPE for this epic — documented here as a
 // known, accepted gap so this epic's supervision work is never mistaken for
 // covering it.
-const child = spawn(binPath, process.argv.slice(2), { stdio: "inherit" });
+function reportSpawnFailure(error) {
+  // Unix: missing +x is EACCES. Windows: a non-PE `zfb.exe` surfaces as UNKNOWN
+  // (or ENOEXEC). Both mean the installed binary cannot be executed.
+  const notExecutable =
+    error.code === "EACCES" ||
+    error.code === "ENOEXEC" ||
+    (process.platform === "win32" && error.code === "UNKNOWN");
+  if (notExecutable) {
+    process.stderr.write(
+      `[zfb] binary is not executable; was the install corrupt?\n` +
+        `      ${binPath}\n` +
+        `      Try reinstalling: npm install --include=optional\n`,
+    );
+  } else {
+    process.stderr.write(`[zfb] failed to spawn binary: ${error.message}\n` + `      ${binPath}\n`);
+  }
+  process.exit(1);
+}
+
+let child;
+try {
+  child = spawn(binPath, process.argv.slice(2), { stdio: "inherit" });
+} catch (error) {
+  reportSpawnFailure(error);
+}
 
 // Forward termination signals to the child. Supervisors (concurrently
 // --kill-others, Playwright webServer teardown, timeout(1), CI runners)
@@ -117,18 +141,7 @@ for (const sig of forwardedSignals) {
 // silently swallowed and the process exits with code 1 and no message —
 // making it impossible for the user to diagnose a corrupted/incomplete npm
 // install. (Issue #447 / #441 — pnpm publish strips the executable bit.)
-child.on("error", (error) => {
-  if (error.code === "EACCES") {
-    process.stderr.write(
-      `[zfb] binary is not executable; was the install corrupt?\n` +
-        `      ${binPath}\n` +
-        `      Try reinstalling: npm install --include=optional\n`,
-    );
-  } else {
-    process.stderr.write(`[zfb] failed to spawn binary: ${error.message}\n` + `      ${binPath}\n`);
-  }
-  process.exit(1);
-});
+child.on("error", reportSpawnFailure);
 
 child.on("exit", (code, signal) => {
   if (signal) {

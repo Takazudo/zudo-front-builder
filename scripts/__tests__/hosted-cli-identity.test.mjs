@@ -976,7 +976,8 @@ describe("identity consumers", () => {
     placeCarriers({ dir, packagesRoot: root, css: true });
     const linux = join(root, "packages/zfb-linux-x64-gnu/zfb");
     expect(readFileSync(linux).equals(ORIGINAL[LINUX_X64].binary)).toBe(true);
-    expect(statSync(linux).mode & 0o777).toBe(0o755);
+    // Windows does not store POSIX execute bits; chmod 0755 is a no-op there.
+    if (process.platform !== "win32") expect(statSync(linux).mode & 0o777).toBe(0o755);
     expect(
       readFileSync(join(root, "packages/zfb-win32-x64-msvc/zfb.exe")).equals(ORIGINAL[WIN].binary),
     ).toBe(true);

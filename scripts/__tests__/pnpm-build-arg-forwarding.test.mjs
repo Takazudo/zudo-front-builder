@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnCli } from "../win32-cli.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,7 +44,12 @@ function makeWorkspaceFixture() {
 }
 
 function runPnpm(directory, args) {
-  return execFileSync("pnpm", args, { cwd: directory, encoding: "utf8" });
+  const result = spawnCli("pnpm", args, { cwd: directory, encoding: "utf8" });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`pnpm ${args.join(" ")} failed (${result.status}): ${result.stderr}`);
+  }
+  return result.stdout;
 }
 
 afterEach(() => {

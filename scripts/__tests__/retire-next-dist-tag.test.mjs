@@ -25,6 +25,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { prependPath, writeWin32CmdShim } from "../win32-cli.mjs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -927,12 +928,13 @@ describe("CLI exit contract when the source policy cannot be loaded (#5140)", ()
       const gh = join(dir, "gh");
       writeFileSync(gh, '#!/bin/sh\necho "gh: HTTP 502 Bad Gateway" >&2\nexit 1\n');
       chmodSync(gh, 0o755);
+      writeWin32CmdShim(dir, "gh");
       return spawnSync(process.execPath, [SCRIPT, "--dry-run"], {
         encoding: "utf8",
         timeout: 4000,
         env: {
           ...process.env,
-          PATH: `${dir}:${process.env.PATH}`,
+          PATH: prependPath(dir),
           GITHUB_STEP_SUMMARY: "",
           ...env,
         },
