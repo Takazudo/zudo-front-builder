@@ -4094,7 +4094,7 @@ fn validate(cfg: &Config, dir: &Path) -> Result<()> {
         }
     }
     for (i, p) in cfg.extra_watch_paths.iter().enumerate() {
-        if !p.is_absolute() {
+        if !extra_watch_path_is_absolute(p) {
             bail!(
                 "extraWatchPaths[{i}]: {:?} must be an absolute path \
                  (e.g. \"/home/user/notes\" or \"/srv/shared-content\"); \
@@ -4149,6 +4149,15 @@ fn validate(cfg: &Config, dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// True when an `extraWatchPaths` entry is absolute.
+///
+/// Host `Path::is_absolute` is not enough: Windows treats a leading `/` as
+/// rooted on the current drive, not as absolute, while configs and the
+/// diagnostic examples use POSIX-rooted spellings on every host.
+fn extra_watch_path_is_absolute(path: &Path) -> bool {
+    path.is_absolute() || path.to_str().is_some_and(|text| text.starts_with('/'))
 }
 
 /// Ensure `path` is relative and stays under `dir` (no `..` escapes, no

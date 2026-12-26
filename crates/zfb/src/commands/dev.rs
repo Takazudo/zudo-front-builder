@@ -18169,7 +18169,10 @@ mod tests {
         );
         // ...and FAILS with the old literal `project_root.join("../x")` root,
         // which is the bug #1550 fixes (falsifiability guard).
-        let literal_root = project_root.join("../shared");
+        // Canonical Windows paths carry a `\\?\` prefix, and `PathBuf::join`
+        // on that prefix pops `..` instead of keeping a ParentDir component.
+        // Strip the prefix so the pre-#1550 literal root still contains `..`.
+        let literal_root = zfb_types::ordinary_disk_path(&project_root).join("../shared");
         assert!(
             zfb_content::collection::derive_slug_for_file(&literal_root, &event_path, &filter)
                 .is_none(),

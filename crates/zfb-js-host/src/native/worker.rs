@@ -163,6 +163,7 @@ impl NativeHost {
         if self.heap_guard.exhausted() {
             return Err(self.heap_guard.error(false));
         }
+        self.dispatch_task_mark = self.foreground.task_mark();
         self.watchdog.arm();
         if self.watchdog.fired() {
             return self.watch_end(Ok(()));
@@ -179,6 +180,10 @@ impl NativeHost {
         let fired = self.watchdog.disarm();
         if fired || self.heap_guard.exhausted() {
             STOPPED_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            // Tasks posted by the aborted call must not keep the next
+            // dispatch waiting on a delayed V8 deadline.
+            self.foreground
+                .discard_posted_since(self.dispatch_task_mark);
         }
         if self.heap_guard.exhausted() {
             // #5280: the heap filled during this call; the host stays stopped.

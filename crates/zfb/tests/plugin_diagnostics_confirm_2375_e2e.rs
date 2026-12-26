@@ -119,6 +119,23 @@ use zfb_test_utils::zfb_binary;
 /// the private constant.
 const STALE_BACKDATE: Duration = Duration::from_secs(1200);
 
+/// Set `path`'s mtime. Windows `File::open` is read-only, and
+/// `set_modified` needs `FILE_WRITE_ATTRIBUTES`.
+fn set_mtime(path: &Path, time: SystemTime) {
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        fs::OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .open(path)
+    };
+    #[cfg(not(windows))]
+    let file = fs::File::open(path);
+    file.and_then(|file| file.set_modified(time))
+        .expect("backdate stale plugin bundle mtime");
+}
+
 fn dump(output: &std::process::Output) -> String {
     format!(
         "status={:?}\n--- stdout ---\n{}\n--- stderr ---\n{}",
@@ -190,9 +207,7 @@ fn plant_stale_bundle(plugin_dir: &Path) -> std::path::PathBuf {
         b"// leaked plugin bundle from an aborted prior run\n",
     )
     .unwrap();
-    fs::File::open(&stale)
-        .and_then(|f| f.set_modified(SystemTime::now() - STALE_BACKDATE))
-        .expect("backdate stale plugin bundle mtime");
+    set_mtime(&stale, SystemTime::now() - STALE_BACKDATE);
     stale
 }
 

@@ -21,6 +21,8 @@ pub struct NativeHost {
     pub(super) bundle_installed: bool,
     pub(super) last_install_error: Option<String>,
     pub(super) watchdog: watchdog::Watchdog,
+    /// [`ForegroundQueue::task_mark`] at the start of the current watched call.
+    pub(super) dispatch_task_mark: u64,
     pub(super) isolate: v8::OwnedIsolate,
     // Dropped after the isolate: V8 holds a raw pointer to it.
     pub(super) heap_guard: Box<heap_guard::HeapGuard>,
@@ -98,6 +100,7 @@ impl NativeHost {
             bundle_installed: false,
             last_install_error: None,
             watchdog,
+            dispatch_task_mark: 0,
             isolate,
             heap_guard,
             _thread_guard: thread_guard,
