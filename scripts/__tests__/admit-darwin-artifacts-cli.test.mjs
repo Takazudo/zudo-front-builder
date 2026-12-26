@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { prependPath } from "../win32-cli.mjs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { assetNames } from "../darwin-artifact-contract.mjs";
 import { installFakeGh } from "./helpers/fake-gh.mjs";
@@ -168,7 +169,7 @@ describe("build-darwin-local.sh refusals (--check-only, no build)", () => {
     afterAll(() => rmSync(fakeBin, { recursive: true, force: true }));
     const withRelease = (release) => ({
       ...process.env,
-      PATH: `${fakeBin}:${process.env.PATH}`,
+      PATH: prependPath(fakeBin),
       FAKE_GH_RELEASE_JSON: JSON.stringify({ tagName: `v${VERSION}`, ...release }),
     });
     const untagged = async () => {

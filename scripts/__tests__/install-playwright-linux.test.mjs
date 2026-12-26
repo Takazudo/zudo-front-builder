@@ -11,6 +11,11 @@ import {
   runBounded,
 } from "../install-playwright-linux.mjs";
 
+// Linux-only: this suite drives scripts/install-playwright-linux.mjs (apt-get,
+// Ubuntu sources, /proc process groups, POSIX receipt paths). Windows CI does
+// not run that helper.
+const describeLinux = process.platform === "linux" ? describe : describe.skip;
+
 // Verbatim shape of a GitHub-hosted Ubuntu 24.04 runner after
 // actions/runner-images configure-apt-sources.sh (both stanzas on the mirror list).
 const RUNNER_SOURCES = `## Ubuntu distribution repository
@@ -226,7 +231,7 @@ const kinds = (fake) => provisioningCalls(fake).map((call) => call.kind);
 const timeoutSeconds = (call) =>
   Number(call.spec.args.find((arg) => /^\d+s$/.test(arg)).slice(0, -1));
 
-describe("argument contract", () => {
+describeLinux("argument contract", () => {
   it("selects engines in canonical order and requires explicit bounds", () => {
     const parsed = parseArgs([
       "--label",
@@ -292,7 +297,7 @@ describe("argument contract", () => {
   });
 });
 
-describe("Playwright dependency report", () => {
+describeLinux("Playwright dependency report", () => {
   it("accepts only the exact satisfied or missing-package forms", () => {
     expect(parseDryRun(satisfied)).toEqual({ satisfied: true, packages: [] });
     expect(parseDryRun(missing("libgtk-4-1", "libavif16", "xvfb"))).toEqual({
@@ -339,7 +344,7 @@ describe("Playwright dependency report", () => {
   });
 });
 
-describe("official-archive route", () => {
+describeLinux("official-archive route", () => {
   it("accepts the AWS EC2 mirror list and rewrites it to the fixed official hosts", () => {
     const route = buildOfficialRoute({
       sourcesList: null,
@@ -578,7 +583,7 @@ describe("official-archive route", () => {
   });
 });
 
-describe("provisioning flow", () => {
+describeLinux("provisioning flow", () => {
   it("reuses already-satisfied dependencies and installs exactly the selected browsers", async () => {
     const fake = fakeDeps({
       script: { dryRun: [satisfied], browsers: [success], launch: [success, success, success] },
@@ -1527,7 +1532,7 @@ const fakeClock = () => {
 };
 const statLine = (pid, comm, state) => `${pid} (${comm}) ${state} 1 ${pid} ${pid} 0 -1\n`;
 
-describe("/proc state observer", () => {
+describeLinux("/proc state observer", () => {
   it("accepts a transient live state that becomes terminal within the deadline", async () => {
     const states = ["R", "R", "Z"];
     const result = await waitForTerminalState(42, {
@@ -1591,7 +1596,7 @@ describe("/proc state observer", () => {
 
 const onLinux = process.platform === "linux";
 
-describe("bounded subprocess", () => {
+describeLinux("bounded subprocess", () => {
   const directories = [];
   afterEach(() => {
     for (const directory of directories.splice(0))

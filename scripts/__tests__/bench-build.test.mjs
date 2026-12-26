@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   childCpuMsFromStat,
@@ -26,8 +27,8 @@ describe("bench-build", () => {
       "--minify-html",
     ]);
     expect(options).toMatchObject({
-      bin: "/b/zfb",
-      project: "/p",
+      bin: resolve("/b/zfb"),
+      project: resolve("/p"),
       runs: 3,
       warmup: 1,
       extra: ["--minify-html"],

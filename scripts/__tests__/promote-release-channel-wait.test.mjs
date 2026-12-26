@@ -10,6 +10,7 @@ import { execFile } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bashPath, prependPath, writeWin32CmdShim } from "../win32-cli.mjs";
 import { promisify } from "node:util";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { PUBLISHED_PACKAGES } from "../retire-next-dist-tag.mjs";
@@ -41,11 +42,16 @@ writeFileSync(
   `#!/bin/sh\nprintf '%s\\n' '{"truncated":false,"tree":[{"path":"packages/zfb-slugify/package.json","type":"blob"}]}'\n`,
 );
 chmodSync(join(bin, "gh"), 0o755);
-writeFileSync(join(bin, "npm"), `#!/bin/sh\nprintf 'npm %s\\n' "$*" >>"${npmLog}"\nexit 1\n`);
+writeWin32CmdShim(bin, "gh");
+writeFileSync(
+  join(bin, "npm"),
+  `#!/bin/sh\nprintf 'npm %s\\n' "$*" >>"${bashPath(npmLog)}"\nexit 1\n`,
+);
 chmodSync(join(bin, "npm"), 0o755);
+writeWin32CmdShim(bin, "npm");
 const stateNode = stub(
   "state-node",
-  `printf 'wait=%s\\n' "\${ZFB_NPM_STATE_TARBALL_WAIT_MS-unset}" >>"${stateLog}"
+  `printf 'wait=%s\\n' "\${ZFB_NPM_STATE_TARBALL_WAIT_MS-unset}" >>"${bashPath(stateLog)}"
 echo "npm-package-state: ${LAGGING}@${VERSION} tarball wait exhausted: 9 GET(s) over 1185s" >&2
 for n in ${PUBLISHED_PACKAGES.join(" ")}; do
   if [ "$n" = "${LAGGING}" ]; then
@@ -68,10 +74,10 @@ async function promote(env = {}) {
     const { stdout, stderr } = await run("bash", [SCRIPT, VERSION], {
       env: {
         ...base,
-        PATH: `${bin}:${process.env.PATH}`,
+        PATH: prependPath(bin),
         DIST_TAG: "latest",
         ZFB_RELEASE_SOURCE_COMMIT: SOURCE,
-        ZFB_NPM_PACKAGE_STATE_NODE: stateNode,
+        ZFB_NPM_PACKAGE_STATE_NODE: bashPath(stateNode),
         GITHUB_REPOSITORY: "Takazudo/zudo-front-builder",
         ...env,
       },

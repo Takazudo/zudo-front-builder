@@ -31,6 +31,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { execFileCli } from "../win32-cli.mjs";
 import {
   assertMdWasmManifest,
   verifyMdWasmArtifacts,
@@ -183,7 +184,7 @@ export function inspectTarball(
 }
 
 function defaultRun(command, args, { cwd }) {
-  return execFileSync(command, args, {
+  return execFileCli(command, args, {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],

@@ -66,6 +66,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { npmOidcPreflight } from "./npm-oidc-preflight.mjs";
+import { cliLaunch } from "./win32-cli.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -192,7 +193,11 @@ export function isTerminalNpmError(message) {
 }
 
 async function runNpm(args) {
-  const { stdout } = await execFileAsync("npm", args, { encoding: "utf8" });
+  const launch = cliLaunch("npm", args);
+  const { stdout } = await execFileAsync(launch.command, launch.args, {
+    encoding: "utf8",
+    windowsVerbatimArguments: launch.windowsVerbatimArguments,
+  });
   return stdout;
 }
 

@@ -25,11 +25,11 @@
  *   exit 0 = clear, exit 1 = refused (with ::error:: annotations).
  */
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { execFileCli } from "./win32-cli.mjs";
 
 /** First npm release whose OIDC exchange also covers `npm dist-tag add/rm`. */
 export const MIN_NPM_VERSION = "12.2.0";
@@ -123,7 +123,7 @@ export function versionAtLeast(version, min) {
 }
 
 function defaultNpm(args) {
-  return execFileSync("npm", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  return execFileCli("npm", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**

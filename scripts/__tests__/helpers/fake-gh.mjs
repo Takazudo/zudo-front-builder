@@ -6,6 +6,7 @@
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeWin32CmdShim } from "../../win32-cli.mjs";
 
 const STUB = String.raw`#!/usr/bin/env node
 const fs = require("node:fs");
@@ -50,5 +51,6 @@ export function installFakeGh() {
   const file = join(bin, "gh");
   writeFileSync(file, STUB);
   chmodSync(file, 0o755);
+  writeWin32CmdShim(bin, "gh");
   return bin;
 }

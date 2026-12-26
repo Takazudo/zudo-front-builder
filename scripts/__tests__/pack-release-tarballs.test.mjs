@@ -26,6 +26,7 @@ import {
   provenanceFor,
 } from "../release/pack-release-tarballs.mjs";
 import { commitFixture } from "./helpers/release-tarballs-fixture.mjs";
+import { fixtureRel } from "../win32-cli.mjs";
 import { cleanupTmp, makeTarGz, tmp } from "./helpers/darwin-fixture.mjs";
 
 const V = "6.1.0";
@@ -86,11 +87,11 @@ function tree({ omit = [], css = true } = {}) {
 function fakeRun(root, { binaryMode = 0o755, keepWorkspace = false, wasm = wasmFiles() } = {}) {
   const calls = [];
   const run = (command, args, { cwd }) => {
-    calls.push({ command, args, cwd: cwd.slice(root.length + 1) });
+    calls.push({ command, args, cwd: fixtureRel(root, cwd) });
     if (args[0] === "run") return "";
     const out = args[args.indexOf("--pack-destination") + 1];
     const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-    const dir = cwd.slice(root.length + 1);
+    const dir = fixtureRel(root, cwd);
     const entries = [];
     const manifest = structuredClone(pkg);
     if (!keepWorkspace && manifest.dependencies) {

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolvePackageTsc } from "../../../scripts/package-tsc.mjs";
+import { spawnCli, tarArgs } from "../../../scripts/win32-cli.mjs";
 
 const packageDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"));
@@ -19,11 +20,11 @@ const tarballDir = join(tempDir, "tarballs");
 const installDir = join(tempDir, "node_modules", "@takazudo", "zfb-adapter-cloudflare");
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    cwd: packageDir,
-    encoding: "utf8",
-    ...options,
-  });
+  const spawnOptions = { cwd: packageDir, encoding: "utf8", ...options };
+  const result =
+    command === "pnpm"
+      ? spawnCli("pnpm", args, spawnOptions)
+      : spawnSync(command, command === "tar" ? tarArgs(args) : args, spawnOptions);
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(

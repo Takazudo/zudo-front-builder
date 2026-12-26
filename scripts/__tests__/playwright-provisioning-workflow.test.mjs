@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { bashPath, prependPath } from "../win32-cli.mjs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { parseArgs } from "../install-playwright-linux.mjs";
@@ -62,11 +63,11 @@ function executeWithFakeNode(script, env, nodeExit = 0) {
   temporary.push(directory);
   const log = join(directory, "node-args");
   const fake = join(directory, "node");
-  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexit ${nodeExit}\n`);
+  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${bashPath(log)}"\nexit ${nodeExit}\n`);
   chmodSync(fake, 0o755);
   const result = spawnSync("bash", ["-e", "-c", script], {
     encoding: "utf8",
-    env: { PATH: `${directory}:/usr/bin:/bin`, ...env },
+    env: { ...process.env, PATH: prependPath(directory), ...env },
   });
   let calls = [];
   try {

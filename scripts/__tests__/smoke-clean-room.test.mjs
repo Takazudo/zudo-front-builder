@@ -2,9 +2,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { pathToFileURL } from "node:url";
+import { bashPath, prependPath } from "../win32-cli.mjs";
+import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 
 const script = resolve("scripts/smoke-clean-room.sh");
+const ghPreload = pathToFileURL(resolve("scripts/__tests__/helpers/smoke-gh-preload.mjs")).href;
 const platforms = [
   "@takazudo/zfb-darwin-arm64",
   "@takazudo/zfb-darwin-x64",
@@ -37,9 +40,7 @@ function scenario({
   fixtures.push(dir);
   const bin = join(dir, "bin");
   mkdirSync(bin);
-  const stub = `#!/bin/bash
-set -euo pipefail
-name=\${0##*/}
+  const stubLogic = `set -euo pipefail
 if [[ "$name" != now ]]; then printf '%s %s\\n' "$name" "$*" >> "$STUB_LOG"; fi
 pick_response() {
   local script="$1" count="$2" fallback="$3"
@@ -135,8 +136,14 @@ case "$name" in
     ;;
 esac
 `;
-  for (const name of ["npm", "curl", "now", "npx", "pnpm", "sleep", "gh"]) {
-    writeFileSync(join(bin, name), stub, { mode: 0o755 });
+  const stub = `#!/bin/bash
+name=\${0##*/}
+name=\${name##*\\\\}
+${stubLogic}`;
+  if (process.platform !== "win32") {
+    for (const name of ["npm", "curl", "now", "npx", "pnpm", "sleep", "gh"]) {
+      writeFileSync(join(bin, name), stub, { mode: 0o755 });
+    }
   }
   // Resolve node directly: version-manager shims (nodenv/asdf) re-enter bash and cost seconds per call on macOS.
   writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
@@ -146,22 +153,52 @@ esac
   const curlCount = join(dir, "curl-count");
   const clock = join(dir, "clock");
   writeFileSync(log, "");
-  writeFileSync(count, "0");
-  writeFileSync(metadataCount, "0");
-  writeFileSync(curlCount, "0");
-  writeFileSync(clock, "1000");
+  writeFileSync(count, "0\n");
+  writeFileSync(metadataCount, "0\n");
+  writeFileSync(curlCount, "0\n");
+  writeFileSync(clock, "1000\n");
   const encodeResponses = (items) => items.map((item) => (item === "" ? "EMPTY" : item)).join(",");
-  const result = spawnSync("bash", [script], {
+  const stubNames = ["npm", "curl", "now", "npx", "pnpm", "sleep", "gh"];
+  // Git Bash prepends /usr/bin and /ucrt64/bin, so PATH stubs named sleep/curl
+  // never win. Exported functions override those lookups. Subshells are avoided:
+  // Windows bash fork emulation made each stubbed now/npm/curl call cost tens of
+  // milliseconds and pushed the loaded 5s suite over the hang guard.
+  // Command substitutions in the smoke script (`$(npm view)`, `$(curl)`,
+  // `$(now)`) already run each stub in a subshell, so counters must stay on
+  // disk. Use `read` rather than `$(<file)` so those subshells do not fork
+  // again for every counter and clock lookup.
+  const stubLogicFn = stubLogic
+    .replace("set -euo pipefail\n", "")
+    .replaceAll(/\bexit\b/g, "return")
+    .replace('count=$(<"$STUB_COUNT")', 'read -r count < "$STUB_COUNT"')
+    .replace('count=$(<"$STUB_METADATA_COUNT")', 'read -r count < "$STUB_METADATA_COUNT"')
+    .replace('count=$(<"$STUB_CURL_COUNT")', 'read -r count < "$STUB_CURL_COUNT"')
+    .replaceAll('current=$(<"$STUB_CLOCK")', 'read -r current < "$STUB_CLOCK"')
+    .replace(
+      'now) printf \'%s\\n\' "$(<"$STUB_CLOCK")" ;;',
+      'now) read -r current < "$STUB_CLOCK"; printf \'%s\\n\' "$current" ;;',
+    );
+  const windowsFns =
+    process.platform === "win32"
+      ? [
+          `zfb_smoke_stub() { local name=$1; shift; ${stubLogicFn}\n}`,
+          ...stubNames.map((name) => `${name}() { zfb_smoke_stub ${name} "$@"; }`),
+          `node() { "${bashPath(process.execPath)}" "$@"; }`,
+          `export -f zfb_smoke_stub ${stubNames.join(" ")} node`,
+          'exec bash "$@"',
+        ].join("\n")
+      : null;
+  const result = spawnSync("bash", windowsFns ? ["-c", windowsFns, "bash", script] : [script], {
     cwd: dir,
     encoding: "utf8",
     env: {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
-      TMPDIR: dir,
+      PATH: prependPath(bin),
+      TMPDIR: bashPath(dir),
       DIST_TAG: "latest",
       EXPECTED_VERSION: expected,
       SMOKE_PROPAGATION_DEADLINE_SECONDS: deadlineSeconds,
-      SMOKE_NOW_CMD: join(bin, "now"),
+      SMOKE_NOW_CMD: process.platform === "win32" ? "now" : bashPath(join(bin, "now")),
       ZFB_RELEASE_SOURCE_COMMIT: sourceCommit,
       STUB_SUSPENDED: String(suspended),
       STUB_POLICY_FAILURE: String(policyFailure),
@@ -175,11 +212,11 @@ esac
               suspended: ["@takazudo/zfb-linux-arm64-gnu"],
             }),
       ).toString("base64"),
-      STUB_LOG: log,
-      STUB_COUNT: count,
-      STUB_METADATA_COUNT: metadataCount,
-      STUB_CURL_COUNT: curlCount,
-      STUB_CLOCK: clock,
+      STUB_LOG: bashPath(log),
+      STUB_COUNT: bashPath(count),
+      STUB_METADATA_COUNT: bashPath(metadataCount),
+      STUB_CURL_COUNT: bashPath(curlCount),
+      STUB_CLOCK: bashPath(clock),
       STUB_RESPONSES: encodeResponses(responses),
       STUB_METADATA_RESPONSES: encodeResponses(metadataResponses),
       STUB_CURL_RESPONSES: encodeResponses(curlResponses),
@@ -189,6 +226,11 @@ esac
       STUB_INSTALLED: installed,
       STUB_RUNTIME: runtime,
       STUB_CLI: cli,
+      ...(process.platform === "win32"
+        ? {
+            NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${ghPreload}`.trim(),
+          }
+        : {}),
     },
   });
   return {
@@ -202,6 +244,17 @@ esac
 }
 
 afterEach(() => {
+  for (const dir of fixtures.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+// `pnpm test:workspace` runs this 5s suite while package tests are in flight.
+// The first scenario pays Git Bash plus Node's cold import of the release
+// policy modules; later scenarios reuse that cache and stay under the hang
+// guard. Warm one full scenario on Windows so the first test measures the
+// smoke script, not the cold start.
+beforeAll(() => {
+  if (process.platform !== "win32") return;
+  scenario();
   for (const dir of fixtures.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

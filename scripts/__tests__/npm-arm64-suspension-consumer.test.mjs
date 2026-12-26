@@ -31,6 +31,7 @@ describe("Linux arm64 npm carrier", () => {
         "scripts/sync-platform-versions.mjs",
         "scripts/release/npm-publication-policy.mjs",
         "scripts/release/gh.mjs",
+        "scripts/win32-cli.mjs",
         "release/npm-publication-policy.json",
       );
       for (const file of files) {

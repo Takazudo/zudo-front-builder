@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bashPath, prependPath } from "../win32-cli.mjs";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { parse } from "yaml";
 import { scriptsDir } from "./helpers/darwin-fixture.mjs";
@@ -69,7 +70,7 @@ describe(SELECTOR, () => {
     const dir = mkdtempSync(join(tmpdir(), "md-wasm-pin-"));
     tempDirs.push(dir);
     const log = join(dir, "rustup.log");
-    writeFileSync(join(dir, "rustup"), `#!/bin/sh\necho "$@" >> "${log}"\n`);
+    writeFileSync(join(dir, "rustup"), `#!/bin/sh\necho "$@" >> "${bashPath(log)}"\n`);
     writeFileSync(
       join(dir, "rustc"),
       `#!/bin/sh\necho "rustc ${rustcVersion} (fake 2026-01-01) toolchain=$RUSTUP_TOOLCHAIN"\n`,
@@ -83,7 +84,11 @@ describe(SELECTOR, () => {
 
   function run(fake, args = []) {
     return execFileSync("bash", [join(repoRoot, SELECTOR), ...args], {
-      env: { PATH: `${fake.dir}:/usr/bin:/bin`, GITHUB_ENV: fake.githubEnv },
+      env: {
+        ...process.env,
+        PATH: prependPath(fake.dir),
+        GITHUB_ENV: bashPath(fake.githubEnv),
+      },
       encoding: "utf8",
       stdio: "pipe",
     });

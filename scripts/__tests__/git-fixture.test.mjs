@@ -26,7 +26,7 @@ it.each(["commit signing", "tag signing", "inherited hooks"])(
     writeFileSync(
       config,
       hostile === "inherited hooks"
-        ? `[core]\n  hooksPath = ${hooks}\n`
+        ? `[core]\n  hooksPath = ${hooks.replaceAll("\\", "/")}\n`
         : `[${hostile === "tag signing" ? "tag" : "commit"}]\n  gpgsign = true\n[gpg]\n  format = ssh\n[gpg "ssh"]\n  program = /nonexistent/zfb-test-signer\n[user]\n  signingkey = bogus\n`,
     );
     const script = `

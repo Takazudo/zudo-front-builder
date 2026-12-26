@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fixtureRel } from "../../win32-cli.mjs";
 import { POLICY_PATH, SOURCE_METADATA_SCHEMA } from "../../release/npm-publication-policy.mjs";
 import { PLATFORM, packRelease } from "../../release/pack-release-tarballs.mjs";
 import { MD_WASM_PATHS } from "../../verify-zfb-md-wasm-published-digests.mjs";
@@ -115,11 +116,11 @@ export function fakePackRun(
 ) {
   const calls = [];
   const run = (command, args, { cwd }) => {
-    calls.push({ command, args, cwd: cwd.slice(root.length + 1) });
+    calls.push({ command, args, cwd: fixtureRel(root, cwd) });
     if (args[0] === "run") return "";
     const out = args[args.indexOf("--pack-destination") + 1];
     const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-    const dir = cwd.slice(root.length + 1);
+    const dir = fixtureRel(root, cwd);
     const manifest = structuredClone(pkg);
     if (manifest.publishConfig?.exports) {
       manifest.exports = manifest.publishConfig.exports;

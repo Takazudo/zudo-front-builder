@@ -37,6 +37,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { PROCESSING_OUTCOMES as RECEIPT_PROCESSING_OUTCOMES } from "./release/publish-receipts.mjs";
+import { cliLaunch } from "./win32-cli.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -108,7 +109,11 @@ export async function observeAttestation(name, version, npm) {
 }
 
 async function defaultNpm(args) {
-  const { stdout } = await execFileAsync("npm", args, { encoding: "utf8" });
+  const launch = cliLaunch("npm", args);
+  const { stdout } = await execFileAsync(launch.command, launch.args, {
+    encoding: "utf8",
+    windowsVerbatimArguments: launch.windowsVerbatimArguments,
+  });
   return stdout;
 }
 
