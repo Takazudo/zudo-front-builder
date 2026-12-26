@@ -278,6 +278,20 @@ fn run_keep_flag_child() {
 /// in `bundler.rs`'s own unit tests (`esbuild.rs`'s `write_entry_aged`
 /// shape, applied to a directory rather than a file).
 fn backdate_dir_mtime(dir: &Path, age: std::time::Duration) {
+    // CreateFileW opens a directory only with FILE_FLAG_BACKUP_SEMANTICS,
+    // and SetFileTime needs FILE_WRITE_ATTRIBUTES (#4371).
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        fs::OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)
+            .expect("open dir for mtime backdate")
+    };
+    #[cfg(not(windows))]
     let file = fs::File::open(dir).expect("open dir for mtime backdate");
     file.set_modified(std::time::SystemTime::now() - age)
         .expect("backdate dir mtime");
@@ -301,6 +315,7 @@ fn assert_shadow_parent_outside_project(root: &Path) {
 
     let cache = PathBuf::from(std::env::var_os(CHILD_CACHE).expect("child cache"));
     let expected = fs::canonicalize(cache.join("zfb")).expect("canonical XDG_CACHE_HOME/zfb");
+    let parent = fs::canonicalize(&parent).unwrap_or(parent);
     assert_eq!(
         parent, expected,
         "project-local TMPDIR must be rejected in favor of the outside cache parent"

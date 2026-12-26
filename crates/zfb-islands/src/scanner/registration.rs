@@ -3689,6 +3689,11 @@ mod tests {
         );
     }
 
+    fn diagnostic_contains_path(error: &str, posix_path: &str) -> bool {
+        error.contains(posix_path)
+            || (cfg!(windows) && error.replace('\\', "/").contains(posix_path))
+    }
+
     fn scan(files: &[(&str, &str)]) -> ScanResult<IslandsSet> {
         let mut resolver = InMemoryResolver::new();
         for (path, source) in files {
@@ -3854,7 +3859,10 @@ mod tests {
         ])
         .unwrap_err()
         .to_string();
-        assert!(error.contains("/proj/factory.tsx:"), "{error}");
+        assert!(
+            diagnostic_contains_path(&error, "/proj/factory.tsx:"),
+            "{error}"
+        );
         assert!(
             error.contains("target Target has unsupported initializer"),
             "{error}"
@@ -4488,7 +4496,10 @@ mod tests {
             let error = scan_islands(&[PathBuf::from("/proj/pages/home.tsx")], &resolver)
                 .unwrap_err().to_string();
             assert!(error.contains(expected), "{error}");
-            assert!(error.contains("/proj/factory.tsx:"), "{error}");
+            assert!(
+                diagnostic_contains_path(&error, "/proj/factory.tsx:"),
+                "{error}"
+            );
         }
     }
 
@@ -4524,7 +4535,10 @@ mod tests {
             error.contains("factory create escapes as a value"),
             "{error}"
         );
-        assert!(error.contains("/proj/late.ts:"), "{error}");
+        assert!(
+            diagnostic_contains_path(&error, "/proj/late.ts:"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -4876,7 +4890,10 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(error.contains("recursive binding"), "{error}");
-        assert!(error.contains("/proj/pages/home.tsx:"), "{error}");
+        assert!(
+            diagnostic_contains_path(&error, "/proj/pages/home.tsx:"),
+            "{error}"
+        );
     }
 
     #[test]

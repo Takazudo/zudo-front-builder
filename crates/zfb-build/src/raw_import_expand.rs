@@ -28,7 +28,7 @@ pub use zfb_plugin_resolver::{
     resolve_raw_target, resolve_raw_target_with_aliases, validate_raw_candidate,
     RawImportAliasContext,
 };
-use zfb_types::normalize_path_lexical;
+use zfb_types::{import_specifier_query, import_specifier_suffix_start, normalize_path_lexical};
 
 /// One terminal raw-import edge discovered while expanding a module.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -89,7 +89,11 @@ fn atom_to_string(value: &swc_core::atoms::Wtf8Atom) -> String {
 }
 
 fn query_suffix(specifier: &str) -> Option<&str> {
-    specifier.split_once('?').map(|(_, query)| query)
+    import_specifier_query(specifier)
+}
+
+fn specifier_path_has_query_marker(specifier: &str) -> bool {
+    specifier[import_specifier_suffix_start(specifier)..].contains('?')
 }
 
 fn parse_as_tsx(importer: &Path) -> bool {
@@ -165,7 +169,11 @@ fn collect_raw_occurrences(
                 let Some(query) = query_suffix(&specifier) else {
                     continue;
                 };
-                if query != "raw" || specifier[..specifier.len() - query.len() - 1].contains('?') {
+                if query != "raw"
+                    || specifier_path_has_query_marker(
+                        &specifier[..specifier.len() - query.len() - 1],
+                    )
+                {
                     return Err(supported_form_error(format!(
                         "import specifier {specifier:?} uses unsupported query `?{query}`"
                     )));
@@ -221,7 +229,7 @@ fn collect_raw_occurrences(
             fn visit_str(&mut self, node: &swc_core::ecma::ast::Str) {
                 if self.fragment.is_none() {
                     let value = atom_to_string(&node.value);
-                    if value.contains('?') {
+                    if import_specifier_query(&value).is_some() {
                         self.fragment = Some(value);
                     }
                 }
@@ -230,7 +238,7 @@ fn collect_raw_occurrences(
             fn visit_tpl_element(&mut self, node: &swc_core::ecma::ast::TplElement) {
                 if self.fragment.is_none() {
                     let value = node.raw.to_string();
-                    if value.contains('?') {
+                    if import_specifier_query(&value).is_some() {
                         self.fragment = Some(value);
                     }
                 }

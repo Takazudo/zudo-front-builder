@@ -70,7 +70,9 @@ fn escaping_relative_import_gets_actionable_boundary_error() {
     // 1. Names the REAL source path, not the ephemeral shadow tempdir.
     let real_importer = app_root.join("pages/index.tsx");
     assert!(
-        message.contains(&real_importer.to_string_lossy().to_string()),
+        message
+            .replace('\\', "/")
+            .contains(&real_importer.to_string_lossy().replace('\\', "/")),
         "error should name the real project path {}: {message}",
         real_importer.display()
     );

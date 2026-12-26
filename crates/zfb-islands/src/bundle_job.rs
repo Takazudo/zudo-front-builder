@@ -3721,16 +3721,18 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(file.path()).unwrap()).unwrap();
         assert_eq!(
-            json["extends"].as_str(),
-            Some(project_tsconfig.to_string_lossy().as_ref())
+            json["extends"].as_str().map(std::path::Path::new),
+            Some(project_tsconfig.as_path())
         );
         assert_eq!(
             json["compilerOptions"]["paths"]["@user/*"][0].as_str(),
-            Some(nested.join("src/*").to_string_lossy().as_ref())
+            Some(format!("{}/*", zfb_types::path_to_posix_string(&nested.join("src"))).as_str())
         );
         assert_eq!(
-            json["compilerOptions"]["paths"]["@plugin/entry"][0].as_str(),
-            Some(plugin_target.to_string_lossy().as_ref())
+            json["compilerOptions"]["paths"]["@plugin/entry"][0]
+                .as_str()
+                .map(std::path::Path::new),
+            Some(plugin_target.as_path())
         );
     }
 

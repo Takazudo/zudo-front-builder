@@ -138,10 +138,8 @@ fn a_root_wildcard_alias_reaches_root_json_under_unrelated_exclude() {
     )
     .unwrap();
 
-    let tsconfig_paths = BTreeMap::from([(
-        "@/*".to_string(),
-        vec![project.join("*").to_string_lossy().into_owned()],
-    )]);
+    let tsconfig_paths =
+        BTreeMap::from([("@/*".to_string(), vec![format!("{}/*", project.display())])]);
 
     let mut input = base_input(project, unrelated_exclude());
     input.tsconfig_paths = tsconfig_paths;

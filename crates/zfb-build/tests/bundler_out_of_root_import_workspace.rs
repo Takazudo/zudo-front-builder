@@ -106,7 +106,9 @@ fn escaping_relative_import_from_workspace_sibling_gets_actionable_boundary_erro
     //    wholesale mirror staged it under.
     let real_importer = shared_dir.join("helper.ts");
     assert!(
-        message.contains(&real_importer.to_string_lossy().to_string()),
+        message
+            .replace('\\', "/")
+            .contains(&real_importer.to_string_lossy().replace('\\', "/")),
         "error should name the real workspace-sibling path {}: {message}",
         real_importer.display()
     );

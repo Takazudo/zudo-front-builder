@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
-use zfb_types::normalize_path_lexical;
+use zfb_types::{authored_path_is_absolute, normalize_path_lexical};
 
 /// First-party TypeScript path/baseUrl mappings available to terminal
 /// `?raw` target resolution.
@@ -184,6 +184,22 @@ pub fn validate_raw_candidate(
     // workspace package is first-party.
     let first_party_root = zfb_types::first_party_root_for(project_root);
     let lexical_root = normalize_path_lexical(&first_party_root);
+    // Alias targets are ordinary POSIX spellings (`C:/proj/...`) while a
+    // canonicalized project root is `\\?\C:\proj`. Compare ordinary drive
+    // paths, then restore the root's spelling so recorded edges stay aligned
+    // with the caller's project root.
+    let candidate = if candidate.starts_with(&lexical_root) {
+        candidate
+    } else if zfb_types::path_is_within(&candidate, &lexical_root) {
+        let ordinary_root = zfb_types::ordinary_disk_path(&lexical_root);
+        let ordinary_candidate = zfb_types::ordinary_disk_path(&candidate);
+        match ordinary_candidate.strip_prefix(&ordinary_root) {
+            Ok(relative) => lexical_root.join(relative),
+            Err(_) => candidate,
+        }
+    } else {
+        candidate
+    };
     if !candidate.starts_with(&lexical_root) {
         bail!(
             "zfb bundler: raw import target {specifier_without_query:?} from {} escapes the \
@@ -250,7 +266,7 @@ pub fn resolve_raw_target_with_aliases(
         let candidate = normalize_path_lexical(&importer_dir.join(specifier_without_query));
         return validate_raw_candidate(importer, specifier_without_query, project_root, candidate);
     }
-    if Path::new(specifier_without_query).is_absolute() {
+    if authored_path_is_absolute(specifier_without_query) {
         return Err(unsupported_target_error(importer, specifier_without_query));
     }
 
@@ -398,7 +414,7 @@ mod tests {
             error.contains("does not resolve to an existing file"),
             "{error}"
         );
-        let expected = root.join("src/payload");
+        let expected = normalize_path_lexical(&root.join("src/payload"));
         assert!(
             error.contains(expected.to_string_lossy().as_ref()),
             "{error}"
@@ -411,7 +427,7 @@ mod tests {
         let root = project.path();
         let importer = root.join("entry.ts");
         std::fs::write(&importer, "placeholder").unwrap();
-        let missing = root.join("src/missing.txt");
+        let missing = normalize_path_lexical(&root.join("src/missing.txt"));
         let aliases = alias_context(
             [(
                 "@/*",
