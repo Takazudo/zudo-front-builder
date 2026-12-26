@@ -783,6 +783,7 @@ async fn dependency_registration_after_sync_does_not_downgrade_recursion() {
 /// either spelling here would deadlock the round trip on the other
 /// platform. `sentinel_write_dir` may be any spelling of the watched dir
 /// (same inode either way).
+#[cfg(unix)]
 async fn sentinel_round_trip_any_spelling(
     rx: &mut mpsc::Receiver<Change>,
     sentinel_write_dir: &Path,

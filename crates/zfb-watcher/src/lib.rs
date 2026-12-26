@@ -336,14 +336,20 @@ pub struct Watcher {
 }
 
 /// What a directory watch is bound to beyond its path: `(dev, inode)` on
-/// unix plus the birth time where the filesystem records one.
+/// unix, `(volume serial, file index)` on Windows, plus the birth time
+/// where the filesystem records one.
 ///
 /// The birth time is part of it because a directory removed and recreated
 /// at once routinely gets the same inode number back (observed on ext4).
+/// Windows creation time is not enough on its own: NTFS can stamp a
+/// replacement directory with the same creation time as the one it
+/// replaced, while the file index still changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DirIdentity {
     #[cfg(unix)]
     inode: (u64, u64),
+    #[cfg(windows)]
+    file_id: (u32, u64),
     created: Option<std::time::SystemTime>,
 }
 
@@ -355,8 +361,78 @@ fn dir_identity(path: &Path) -> Option<DirIdentity> {
             use std::os::unix::fs::MetadataExt;
             (metadata.dev(), metadata.ino())
         },
+        #[cfg(windows)]
+        file_id: windows_dir_file_id(path)?,
         created: metadata.created().ok(),
     })
+}
+
+/// Volume serial and file index of the directory at `path`. `File::open`
+/// cannot open a directory on Windows, so the handle is created with
+/// `FILE_FLAG_BACKUP_SEMANTICS`.
+#[cfg(windows)]
+fn windows_dir_file_id(path: &Path) -> Option<(u32, u64)> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: FileTime,
+        last_access_time: FileTime,
+        last_write_time: FileTime,
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(
+            file: *mut std::ffi::c_void,
+            info: *mut ByHandleFileInformation,
+        ) -> i32;
+    }
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .ok()?;
+    let mut info = ByHandleFileInformation {
+        file_attributes: 0,
+        creation_time: FileTime { low: 0, high: 0 },
+        last_access_time: FileTime { low: 0, high: 0 },
+        last_write_time: FileTime { low: 0, high: 0 },
+        volume_serial_number: 0,
+        file_size_high: 0,
+        file_size_low: 0,
+        number_of_links: 0,
+        file_index_high: 0,
+        file_index_low: 0,
+    };
+    // SAFETY: `file` is a live directory handle and `info` is a correctly
+    // sized out-param for `GetFileInformationByHandle`.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+    if ok == 0 {
+        None
+    } else {
+        let index = (u64::from(info.file_index_high) << 32) | u64::from(info.file_index_low);
+        Some((info.volume_serial_number, index))
+    }
 }
 
 fn file_watch_aliases(path: &Path) -> BTreeSet<PathBuf> {
@@ -500,7 +576,8 @@ impl SharedPathSet {
 /// recursive roots from being silently downgraded.
 ///
 /// notify backends REPLACE the registration for an exact path on a repeat
-/// `watch()` call, so a `watch_additional_files` invocation whose dependency
+/// `watch()` call (Windows stops the previous handle first; see
+/// [`GuardedNotifyWatcher::watch`]), so a `watch_additional_files` invocation whose dependency
 /// parent IS a currently-synced recursive root would swap that root's
 /// registration to non-recursive and strip deep delivery while
 /// `synced_recursive_dirs` still records it as recursive. The recursive
@@ -569,6 +646,18 @@ impl GuardedNotifyWatcher {
         }
         if let Some(log) = self.watch_call_log.as_mut() {
             log.push((path.to_path_buf(), matches!(mode, RecursiveMode::Recursive)));
+        }
+        // notify's Windows backend replaces the HashMap entry for a path
+        // without stopping the previous `ReadDirectoryChangesW`. The leaked
+        // request keeps the event-handler `Arc` (and the bridge `raw_tx`)
+        // alive, so the debouncer's `spawn_blocking` recv never returns and
+        // Tokio runtime drop waits forever. Unwatch first so a mode upgrade
+        // or repair re-watch stops the old handle. Other backends replace
+        // or share the registration in place; unwatching there would drop
+        // nested inotify watches or rebuild an FSEvents stream.
+        #[cfg(windows)]
+        if !self.poll_backend {
+            let _ = self.inner.unwatch(path);
         }
         self.inner.watch(path, mode)
     }
@@ -886,8 +975,9 @@ impl Watcher {
                         }
                         // Only FSEvents reports an existing folder as a Create
                         // (#5383). Elsewhere a folder moved back into the tree
-                        // keeps its identity (on Windows only its creation
-                        // time) and arrives as a single Create, which must pass.
+                        // keeps its identity (on Windows the volume serial,
+                        // file index, and creation time) and arrives as a
+                        // single Create, which must pass.
                         if cfg!(target_os = "macos") && matches!(evt.kind, EventKind::Create(_)) {
                             evt.paths.retain(|path| {
                                 !drop_known_folder_create(path, &known_dirs_for_events)

@@ -213,7 +213,8 @@ async fn changes_until_under(
 }
 
 /// #5383 follow-up: a folder of pages moved out of the watched tree and back
-/// keeps its on-disk identity (on Windows, only its creation time), and on
+/// keeps its on-disk identity (on Windows, volume serial, file index, and
+/// creation time), and on
 /// Windows its return is a single Create for the folder, with no event for
 /// the files inside. That Create must not be taken for a known folder's
 /// listing change, or dev never sees the pages come back.
