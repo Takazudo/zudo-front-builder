@@ -1,0 +1,22 @@
+---
+title: v10.2.0
+sidebar_position: 85
+---
+
+# v10.2.0
+
+Released: 2026-12-25
+
+## Bug Fixes
+
+- The runtime router no longer replaces an error with a TypeError when a thrown value or its cause has no string form (510cdede0)
+- The router's doctype check no longer lower-cases the whole response body (1b5839ace)
+- A deployed Worker 500 body hides thrown SSR messages; only the stack stays gated as before (37b8f4acc)
+- The client router reloads when Back reaches the document before the router starts (bec5b8918)
+- The client router bounds the loaded-address reload and ignores a non-URL name (b5cab2404)
+- A Back destination keeps its saved scroll while it loads (cedf598bb)
+- A browser-made fragment entry leaves scroll to the browser (6e3d6b017)
+
+## Other Changes
+
+- The published `hono` dependency range moves from `^4.12.25` to `^4.13.28` (fda43237c)
