@@ -111,31 +111,28 @@ fn link_copied_symlink(target: &Path, source_link: &Path, dest_link: &Path) -> s
             .unwrap_or_else(|| Path::new("."))
             .join(target)
     };
-    if resolved.is_dir() {
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(target, dest_link)
-        }
-        #[cfg(windows)]
-        {
+    // Unix `symlink` covers files and directories with one call. Windows
+    // needs `symlink_dir` vs `symlink_file`, so the directory check stays
+    // behind that cfg.
+    #[cfg(unix)]
+    {
+        let _ = resolved;
+        std::os::unix::fs::symlink(target, dest_link)
+    }
+    #[cfg(windows)]
+    {
+        if resolved.is_dir() {
             std::path::absolute(&resolved)
                 .and_then(|absolute| std::os::windows::fs::symlink_dir(absolute, dest_link))
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            zfb_types::directory_link::create(&resolved, dest_link)
-        }
-    } else {
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(target, dest_link)
-        }
-        #[cfg(windows)]
-        {
+        } else {
             std::os::windows::fs::symlink_file(&resolved, dest_link)
         }
-        #[cfg(not(any(unix, windows)))]
-        {
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        if resolved.is_dir() {
+            zfb_types::directory_link::create(&resolved, dest_link)
+        } else {
             let _ = dest_link;
             Ok(())
         }
