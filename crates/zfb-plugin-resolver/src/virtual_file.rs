@@ -11,8 +11,10 @@
 //! - Unix: holders keep the #1976 shared lock. Only a process that wins an
 //!   exclusive lock on the file still at the path may delete it, and a holder
 //!   re-checks after locking that a releasing holder did not remove its file.
-//! - Windows: holders open the file without delete sharing, so the OS refuses
-//!   every removal while any holder is alive.
+//! - Windows: holders share read and write so a lock probe can open a second
+//!   handle, but not delete, so the OS refuses every removal while any holder
+//!   is alive. A probe opened with delete sharing still compares file identity
+//!   before treating an exclusive lock as authorization to remove the path.
 
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
@@ -113,22 +115,94 @@ fn file_still_at_path(file: &File, path: &Path) -> bool {
     }
 }
 
-/// A Windows holder's handle was opened through `path` without delete
-/// sharing, so the file it names cannot have been removed or replaced.
-#[cfg(not(unix))]
+/// Compare the handle's volume serial and file index with the file now at
+/// `path`. A probe opened with delete sharing can outlive a replacement, so
+/// `path.is_file()` is not enough to authorize removal.
+#[cfg(windows)]
+fn file_still_at_path(file: &File, path: &Path) -> bool {
+    match (
+        windows_file_identity(file),
+        File::open(path)
+            .ok()
+            .as_ref()
+            .and_then(windows_file_identity),
+    ) {
+        (Some(held), Some(current)) => held == current,
+        _ => false,
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn file_still_at_path(_file: &File, path: &Path) -> bool {
     path.is_file()
 }
 
 #[cfg(windows)]
+fn windows_file_identity(file: &File) -> Option<(u32, u64)> {
+    use std::os::windows::io::AsRawHandle;
+
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: FileTime,
+        last_access_time: FileTime,
+        last_write_time: FileTime,
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(
+            file: *mut std::ffi::c_void,
+            info: *mut ByHandleFileInformation,
+        ) -> i32;
+    }
+
+    let mut info = ByHandleFileInformation {
+        file_attributes: 0,
+        creation_time: FileTime { low: 0, high: 0 },
+        last_access_time: FileTime { low: 0, high: 0 },
+        last_write_time: FileTime { low: 0, high: 0 },
+        volume_serial_number: 0,
+        file_size_high: 0,
+        file_size_low: 0,
+        number_of_links: 0,
+        file_index_high: 0,
+        file_index_low: 0,
+    };
+    // SAFETY: `file` is a live handle and `info` is a correctly sized out-param.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+    if ok == 0 {
+        None
+    } else {
+        let index = (u64::from(info.file_index_high) << 32) | u64::from(info.file_index_low);
+        Some((info.volume_serial_number, index))
+    }
+}
+
+#[cfg(windows)]
 fn open_holder(path: &Path) -> std::io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
-    // FILE_SHARE_READ only: esbuild can read the file, but no other handle
-    // may delete or write it while this one is open.
+    // Share read and write so a lock probe can open a second handle, but not
+    // delete: the path cannot be removed or replaced while this holder lives.
     const FILE_SHARE_READ: u32 = 0x1;
+    const FILE_SHARE_WRITE: u32 = 0x2;
     OpenOptions::new()
         .read(true)
-        .share_mode(FILE_SHARE_READ)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
         .open(path)
 }
 

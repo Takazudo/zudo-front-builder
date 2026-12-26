@@ -276,6 +276,26 @@ fn locate_pnpm_node_modules() -> Option<PathBuf> {
 /// Returns `None` (graceful skip) when a required pnpm-store package is
 /// missing, so a store that was never `pnpm install`-ed skips the test
 /// instead of failing opaquely inside `bundle()`.
+fn link_test_dir(target: &Path, link: &Path) {
+    // A Windows junction makes nested relative pnpm links resolve from the
+    // junction path, so `packages/zfb` cannot see `@takazudo/zfb-slugify`.
+    // Directory symlinks keep the Unix fixture layout.
+    #[cfg(unix)]
+    let result = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let result = std::path::absolute(target)
+        .and_then(|absolute| std::os::windows::fs::symlink_dir(absolute, link));
+    #[cfg(not(any(unix, windows)))]
+    let result = zfb_types::directory_link::create(target, link);
+    result.unwrap_or_else(|e| {
+        panic!(
+            "link package dir {} -> {}: {e}",
+            link.display(),
+            target.display()
+        )
+    });
+}
+
 fn make_test_node_modules() -> Option<tempfile::TempDir> {
     let worktree_root = workspace_root();
     let pnpm_store = locate_pnpm_node_modules()?;
@@ -296,9 +316,7 @@ fn make_test_node_modules() -> Option<tempfile::TempDir> {
             return None;
         }
         let dst = nm.join(pkg);
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&src, &dst)
-            .unwrap_or_else(|e| panic!("symlink {}: {e}", src.display()));
+        link_test_dir(&src, &dst);
     }
 
     // `@takazudo/zfb-runtime` — MUST come from the worktree so our router.ts
@@ -307,16 +325,12 @@ fn make_test_node_modules() -> Option<tempfile::TempDir> {
     fs::create_dir_all(&takazudo_dir).expect("create @takazudo dir");
     let zfb_runtime_src = worktree_root.join("packages/zfb-runtime");
     let zfb_runtime_dst = takazudo_dir.join("zfb-runtime");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_runtime_src, &zfb_runtime_dst)
-        .unwrap_or_else(|e| panic!("symlink @takazudo/zfb-runtime: {e}"));
+    link_test_dir(&zfb_runtime_src, &zfb_runtime_dst);
 
     // `@takazudo/zfb` — point at the workspace's packages/zfb.
     let zfb_src = worktree_root.join("packages/zfb");
     let zfb_dst = takazudo_dir.join("zfb");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_src, &zfb_dst)
-        .unwrap_or_else(|e| panic!("symlink @takazudo/zfb: {e}"));
+    link_test_dir(&zfb_src, &zfb_dst);
 
     Some(tmp)
 }
