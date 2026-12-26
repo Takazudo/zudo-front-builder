@@ -10,10 +10,10 @@ Updated by /dev-bump-zudo-deps on every sync — keep `pinned:` accurate.
 - files: docs/tsconfig.json
 - source: packages/zudo-doc/tsconfig.base.json
 - track: releases
-- pinned: cd9eecc86509fd9cb172d24ac8181f0d1361595c (`v19.2.0`; the 19.2.0 package tags peel to this commit)
-- updated: 2026-12-23
+- pinned: 6f88e7ef8561109a99a3a8340de627f79868f8ed (`v19.3.1`; the 19.3.1 package tags peel to this commit)
+- updated: 2026-12-26
 - sync: diff `docs/node_modules/@takazudo/zudo-doc/tsconfig.base.json` against `docs/tsconfig.json` after a bump
-- notes: zudo-doc 19.2.0 on the zfb 10.1.0 family (peer floors `^10.1.0`, Node `>=26.15.0`). The installed `tsconfig.base.json` has SHA-256 `2f71d96614fd68f9b16caf307b4b1267ebf1988880e4fd0a08f1cd8a93ddeea6`, unchanged since 9.1.2. Local customizations a sync must keep: add `types: ["node"]`, add host `include` (`src`, `pages`, `zfb.config.ts`) and relocate `files` under `./node_modules/@takazudo/zudo-doc/`, keep `jsxImportSource: "@takazudo/zfb/zudo-react"`, and add no React→Preact `paths`. Earlier bumps are in git history.
+- notes: zudo-doc 19.3.1 on the zfb 10.2.0 family (peer floors `^10.2.0`, Node `>=26.15.0`). The installed `tsconfig.base.json` has SHA-256 `2f71d96614fd68f9b16caf307b4b1267ebf1988880e4fd0a08f1cd8a93ddeea6`, unchanged since 9.1.2. Local customizations a sync must keep: add `types: ["node"]`, add host `include` (`src`, `pages`, `zfb.config.ts`) and relocate `files` under `./node_modules/@takazudo/zudo-doc/`, keep `jsxImportSource: "@takazudo/zfb/zudo-react"`, and add no React→Preact `paths`. Earlier bumps are in git history.
 
 ## zudo-doc route stubs
 
@@ -23,9 +23,9 @@ Updated by /dev-bump-zudo-deps on every sync — keep `pinned:` accurate.
 - source: packages/create-zudo-doc/templates/base/pages/docs/[[...slug]].tsx
 - track: releases
 - pinned: unknown
-- observed-head: cd9eecc86509fd9cb172d24ac8181f0d1361595c (`v19.2.0` release tag, observed 2026-12-23; non-authoritative for the original adaptation).
-- updated: 2026-12-23
-- notes: the published create-zudo-doc 19.2.0 templates still match the 15.0.0 ones the stubs were regenerated from (base SHA-256 `cefbdcaaced77ade4fd74f7fd39b8be0c9ad20c80118eca3b82ea9ff1bef2fcf`, i18n `7cb5507777fe0016658ecc8d001235bf8b077113f02fa8eff98917fd454235e6`). Local customizations a sync must keep: the static `../src/chrome-bindings` island-scanner seed import, the `DocHistoryBoundary` merge over `chromeBindings` in the loader's host bindings, and in the locale stub the per-locale content dir, EN fallback `isFallback` and EN `docsDir` for doc history. `docs/pages/index.tsx` and `docs/pages/[locale].tsx` are host-authored, not copies. Earlier bumps are in git history.
+- observed-head: 6f88e7ef8561109a99a3a8340de627f79868f8ed (`v19.3.1` release tag, observed 2026-12-26; non-authoritative for the original adaptation).
+- updated: 2026-12-26
+- notes: the published create-zudo-doc 19.3.1 templates still match the 15.0.0 ones the stubs were regenerated from (base SHA-256 `cefbdcaaced77ade4fd74f7fd39b8be0c9ad20c80118eca3b82ea9ff1bef2fcf`, i18n `7cb5507777fe0016658ecc8d001235bf8b077113f02fa8eff98917fd454235e6`). Local customizations a sync must keep: the static `../src/chrome-bindings` island-scanner seed import, the `DocHistoryBoundary` merge over `chromeBindings` in the loader's host bindings, and in the locale stub the per-locale content dir, EN fallback `isFallback` and EN `docsDir` for doc history. `docs/pages/index.tsx` and `docs/pages/[locale].tsx` are host-authored, not copies. Earlier bumps are in git history.
 
 ## zudo-sg generated styleguide outputs
 
