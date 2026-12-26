@@ -332,6 +332,10 @@ pub struct Watcher {
     /// Directories already present when a recursive watch was armed, keyed
     /// by canonical path. Shared with the notify callback (#5383).
     known_dirs: Arc<Mutex<HashMap<PathBuf, DirIdentity>>>,
+    /// Files already present when a watch was armed, keyed by canonical
+    /// path. Shared with the debouncer so a later `Created` for the same
+    /// identity can be rewritten to `Modified` (#5410).
+    known_files: Arc<Mutex<HashMap<PathBuf, DirIdentity>>>,
     project_root: PathBuf,
 }
 
@@ -936,6 +940,7 @@ impl Watcher {
         // Shared with the notify callback so a Create for one of them can be
         // recognised as a replay or a listing-change misreport (#5383).
         let known_dirs = Arc::new(Mutex::new(HashMap::<PathBuf, DirIdentity>::new()));
+        let known_files = Arc::new(Mutex::new(HashMap::<PathBuf, DirIdentity>::new()));
         let filter_for_events = Arc::clone(&recursive_dir_filter);
         let dependency_dirs_for_events = watched_dependency_dirs.clone();
         let known_dirs_for_events = Arc::clone(&known_dirs);
@@ -1033,6 +1038,7 @@ impl Watcher {
                 continue;
             }
             remember_existing_dirs(&full, &known_dirs);
+            remember_existing_files(&full, &known_files);
             if let Err(e) = notify_watcher.watch(&full, RecursiveMode::Recursive) {
                 warn!(path = %full.display(), error = %e, "failed to watch path");
             } else {
@@ -1062,6 +1068,7 @@ impl Watcher {
                 continue;
             }
             remember_existing_dirs(extra, &known_dirs);
+            remember_existing_files(extra, &known_files);
             if let Err(e) = notify_watcher.watch(extra, RecursiveMode::Recursive) {
                 warn!(path = %extra.display(), error = %e, "failed to watch extra path");
             } else {
@@ -1090,6 +1097,7 @@ impl Watcher {
             out_tx,
             options.debounce,
             shutdown_rx,
+            Arc::clone(&known_files),
         ));
 
         let mut watcher = Self {
@@ -1111,6 +1119,7 @@ impl Watcher {
             boot_targets,
             boot_identities,
             known_dirs,
+            known_files,
             project_root: root.to_path_buf(),
         };
         watcher.watch_exact_files(options.exact_files);
@@ -1170,6 +1179,8 @@ impl Watcher {
                 if current.is_none() {
                     continue;
                 }
+                remember_existing_dirs(&target, &self.known_dirs);
+                remember_existing_files(&target, &self.known_files);
                 if let Err(error) = self._notify.watch(&target, RecursiveMode::Recursive) {
                     warn!(path = %target.display(), %error, "failed to watch a boot root that appeared");
                     continue;
@@ -1210,6 +1221,8 @@ impl Watcher {
             if let Err(error) = self._notify.unwatch(&target) {
                 debug!(path = %target.display(), %error, "unwatch before boot root re-arm");
             }
+            remember_existing_dirs(&target, &self.known_dirs);
+            remember_existing_files(&target, &self.known_files);
             match self._notify.watch(&target, RecursiveMode::Recursive) {
                 Ok(()) => {
                     debug!(path = %target.display(), "re-armed replaced boot root");
@@ -1371,6 +1384,7 @@ impl Watcher {
                 self.dependency_dir_registrations
                     .insert(parent.to_path_buf(), aliases.iter().cloned().collect());
                 self.watched_dependency_dirs.extend(aliases);
+                remember_existing_files(parent, &self.known_files);
                 debug!(path = %parent.display(), "watching dynamic dependency parent");
                 newly_watched.push(parent.to_path_buf());
             }
@@ -1654,6 +1668,7 @@ impl Watcher {
                 continue;
             }
             remember_existing_dirs(&root, &self.known_dirs);
+            remember_existing_files(&root, &self.known_files);
             match self._notify.watch(&root, RecursiveMode::Recursive) {
                 Ok(()) => {
                     debug!(path = %root.display(), "watching recursive dir root");
@@ -1984,6 +1999,98 @@ fn remember_existing_dirs(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdentit
     }
 }
 
+/// Record every file under `root`, including `root` itself when it is a
+/// file, so a later `Created` for one of those identities can be rewritten
+/// to `Modified`. Symlink directories are not followed: the watch does not
+/// descend through them either.
+fn remember_existing_files(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) {
+    if let Some(identity) = file_identity(root) {
+        lock_ignoring_poison(known).insert(canonical_identity(root), identity);
+        return;
+    }
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() && !file_type.is_symlink() {
+                stack.push(entry.path());
+            } else if file_type.is_file() || file_type.is_symlink() {
+                if let Some(identity) = file_identity(&entry.path()) {
+                    lock_ignoring_poison(known).insert(canonical_identity(&entry.path()), identity);
+                }
+            }
+        }
+    }
+}
+
+/// Identity of the file at `path`. Directories return `None` so a folder
+/// Create is left to the #5383 filter. Reuses [`dir_identity`]: the unix
+/// inode pair and Windows file index identify a file the same way.
+fn file_identity(path: &Path) -> Option<DirIdentity> {
+    if !path.is_file() {
+        return None;
+    }
+    dir_identity(path)
+}
+
+fn forget_known_file(path: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) {
+    let mut known = lock_ignoring_poison(known);
+    known.remove(&canonical_identity(path));
+    known.remove(path);
+}
+
+/// #5410: FSEvents sets `ItemCreated` on an in-place overwrite of a file
+/// that already existed, and notify maps that flag to `Create(File)`.
+/// `merge_kind` then keeps `Created` when the following `Modify` lands in
+/// the same debounce window. A `Created` whose on-disk identity matches a
+/// file we already knew is that overwrite, not a new path, so emit
+/// `Modified`. A new file, or a delete-and-recreate that got a new
+/// identity, stays `Created`. Directories are left unchanged.
+fn rewrite_known_file_created(
+    path: &Path,
+    kind: ChangeKind,
+    known: &Mutex<HashMap<PathBuf, DirIdentity>>,
+) -> ChangeKind {
+    match kind {
+        ChangeKind::Removed => {
+            forget_known_file(path, known);
+            ChangeKind::Removed
+        }
+        ChangeKind::Created | ChangeKind::Modified => {
+            let Some(identity) = file_identity(path) else {
+                return kind;
+            };
+            let key = canonical_identity(path);
+            let mut known = lock_ignoring_poison(known);
+            let rewritten = if kind == ChangeKind::Created {
+                match known.get(&key) {
+                    Some(previous) if *previous == identity => ChangeKind::Modified,
+                    _ => ChangeKind::Created,
+                }
+            } else {
+                kind
+            };
+            known.insert(key, identity);
+            rewritten
+        }
+    }
+}
+
+/// Flush-time kind: existence reconciliation (#823 / #1058), then the
+/// known-file `Created` rewrite (#5410).
+fn resolve_flush_kind(
+    path: &Path,
+    kind: ChangeKind,
+    known_files: &Mutex<HashMap<PathBuf, DirIdentity>>,
+) -> ChangeKind {
+    rewrite_known_file_created(path, resolve_emit_kind(path, kind), known_files)
+}
+
 /// #5383: drop a `Create` whose path is still the same directory we
 /// already knew. FSEvents uses that shape for a pre-watch tree and for a
 /// listing change; the files' own events carry the listing change, and a
@@ -2146,6 +2253,7 @@ async fn debouncer_task(
     out_tx: mpsc::Sender<Change>,
     debounce: Duration,
     mut shutdown: oneshot::Receiver<()>,
+    known_files: Arc<Mutex<HashMap<PathBuf, DirIdentity>>>,
 ) {
     // Bridge sync→async. A small bounded buffer is fine: notify will
     // back up briefly under bursts but we drain quickly.
@@ -2183,7 +2291,7 @@ async fn debouncer_task(
                 // flush. A saturated outbound channel must never park this
                 // path or `Watcher::shutdown()` would hang (issue #1757); see
                 // `drain_all_dropping` for the drop policy.
-                drain_all_dropping(&mut pending, &out_tx);
+                drain_all_dropping(&mut pending, &out_tx, &known_files);
                 // Do NOT fall through to `let _ = bridge.await;` below: the
                 // bridge thread is parked in the synchronous `raw_rx.recv()`,
                 // which closes only after `_notify` drops — and `_notify`
@@ -2201,7 +2309,7 @@ async fn debouncer_task(
                     // Bridge closed (notify watcher dropped). Flush anything
                     // still pending, then exit. The drain still races the
                     // shutdown signal, so a saturated channel cannot park it.
-                    let _ = drain_all(&mut pending, &out_tx, &mut shutdown).await;
+                    let _ = drain_all(&mut pending, &out_tx, &mut shutdown, &known_files).await;
                     break;
                 };
                 match res {
@@ -2232,7 +2340,7 @@ async fn debouncer_task(
                             || now.duration_since(last_drain) >= debounce
                         {
                             last_drain = now;
-                            match drain_all(&mut pending, &out_tx, &mut shutdown).await {
+                            match drain_all(&mut pending, &out_tx, &mut shutdown, &known_files).await {
                                 DrainOutcome::Drained => {}
                                 // Receiver dropped or shutdown fired mid-drain;
                                 // bail out of the loop either way.
@@ -2258,7 +2366,7 @@ async fn debouncer_task(
                     debounce,
                     &mut last_drain,
                 );
-                match emit_ready_racing_shutdown(ready, &out_tx, &mut shutdown).await {
+                match emit_ready_racing_shutdown(ready, &out_tx, &mut shutdown, &known_files).await {
                     DrainOutcome::Drained => {}
                     // Receiver dropped or shutdown fired mid-drain; bail either way.
                     DrainOutcome::ReceiverGone | DrainOutcome::ShutdownRequested => {
@@ -2351,14 +2459,15 @@ async fn drain_all(
     pending: &mut HashMap<PathBuf, Pending>,
     out_tx: &mpsc::Sender<Change>,
     shutdown: &mut oneshot::Receiver<()>,
+    known_files: &Mutex<HashMap<PathBuf, DirIdentity>>,
 ) -> DrainOutcome {
     let ready: Vec<(PathBuf, ChangeKind)> =
         pending.drain().map(|(path, p)| (path, p.kind)).collect();
-    emit_ready_racing_shutdown(ready, out_tx, shutdown).await
+    emit_ready_racing_shutdown(ready, out_tx, shutdown, known_files).await
 }
 
 /// Emit each `(path, kind)` — reconciling the on-disk kind via
-/// [`resolve_emit_kind`] — while racing every blocking send against `shutdown`.
+/// [`resolve_flush_kind`] — while racing every blocking send against `shutdown`.
 ///
 /// Normal (pre-shutdown) delivery keeps today's ordered, backpressured
 /// `send().await` semantics: `shutdown` stays pending, so each send proceeds.
@@ -2379,6 +2488,7 @@ async fn emit_ready_racing_shutdown(
     ready: Vec<(PathBuf, ChangeKind)>,
     out_tx: &mpsc::Sender<Change>,
     shutdown: &mut oneshot::Receiver<()>,
+    known_files: &Mutex<HashMap<PathBuf, DirIdentity>>,
 ) -> DrainOutcome {
     let (handoff_batch_id, handoff_batch_size) = next_handoff_batch(ready.len());
     // The process-test bundle barrier needs proof of actual delivery rather
@@ -2395,7 +2505,7 @@ async fn emit_ready_racing_shutdown(
     });
     let mut ready = std::collections::VecDeque::from(ready);
     while let Some((path, kind)) = ready.pop_front() {
-        let kind = resolve_emit_kind(&path, kind);
+        let kind = resolve_flush_kind(&path, kind, known_files);
         let change = Change::with_handoff_batch(path, kind, handoff_batch_id, handoff_batch_size);
         tokio::select! {
             biased;
@@ -2406,7 +2516,7 @@ async fn emit_ready_racing_shutdown(
             // `send` future below is dropped with it.
             _ = &mut *shutdown => {
                 for (path, kind) in ready.drain(..) {
-                    let kind = resolve_emit_kind(&path, kind);
+                    let kind = resolve_flush_kind(&path, kind, known_files);
                     let _ = out_tx.try_send(Change::with_handoff_batch(
                         path,
                         kind,
@@ -2435,10 +2545,14 @@ async fn emit_ready_racing_shutdown(
 /// the same post-shutdown drop policy as [`emit_ready_racing_shutdown`]: a
 /// change the saturated (or closed) channel cannot accept immediately is
 /// dropped rather than awaited, so this can never park `Watcher::shutdown()`.
-fn drain_all_dropping(pending: &mut HashMap<PathBuf, Pending>, out_tx: &mpsc::Sender<Change>) {
+fn drain_all_dropping(
+    pending: &mut HashMap<PathBuf, Pending>,
+    out_tx: &mpsc::Sender<Change>,
+    known_files: &Mutex<HashMap<PathBuf, DirIdentity>>,
+) {
     let (handoff_batch_id, handoff_batch_size) = next_handoff_batch(pending.len());
     for (path, p) in pending.drain() {
-        let kind = resolve_emit_kind(&path, p.kind);
+        let kind = resolve_flush_kind(&path, p.kind, known_files);
         let _ = out_tx.try_send(Change::with_handoff_batch(
             path,
             kind,
@@ -2526,6 +2640,60 @@ mod tests {
         assert!(
             !drop_known_folder_create(&file, &known),
             "a file Create is never a folder Create"
+        );
+    }
+
+    /// #5410: FSEvents reports an in-place overwrite of an existing file as
+    /// `Create(File)`. The same identity is rewritten to `Modified`; a new
+    /// file, a replaced file, and a directory Create stay as they are.
+    #[test]
+    fn known_file_created_is_rewritten_to_modified() {
+        use super::*;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path().canonicalize().expect("canonicalize");
+        let existing = root.join("styles/global.css");
+        std::fs::create_dir_all(existing.parent().unwrap()).expect("styles");
+        std::fs::write(&existing, b".v1 {}\n").expect("global.css");
+        let known = Mutex::new(HashMap::new());
+        remember_existing_files(&root, &known);
+
+        assert_eq!(
+            rewrite_known_file_created(&existing, ChangeKind::Created, &known),
+            ChangeKind::Modified,
+            "an overwrite of a file that already existed is an edit"
+        );
+        assert_eq!(
+            rewrite_known_file_created(&existing, ChangeKind::Modified, &known),
+            ChangeKind::Modified
+        );
+
+        let created = root.join("styles/new.css");
+        std::fs::write(&created, b".new {}\n").expect("new.css");
+        assert_eq!(
+            rewrite_known_file_created(&created, ChangeKind::Created, &known),
+            ChangeKind::Created,
+            "a file created after the watch was armed stays Created"
+        );
+        assert_eq!(
+            rewrite_known_file_created(&created, ChangeKind::Created, &known),
+            ChangeKind::Modified,
+            "a later Created for that same new file is an edit"
+        );
+
+        rewrite_known_file_created(&existing, ChangeKind::Removed, &known);
+        std::fs::remove_file(&existing).expect("remove global.css");
+        std::fs::write(&existing, b".v2 {}\n").expect("recreate global.css");
+        assert_eq!(
+            rewrite_known_file_created(&existing, ChangeKind::Created, &known),
+            ChangeKind::Created,
+            "a file replaced at its path has a new identity and stays Created"
+        );
+
+        let folder = root.join("styles");
+        assert_eq!(
+            rewrite_known_file_created(&folder, ChangeKind::Created, &known),
+            ChangeKind::Created,
+            "a directory Create is not rewritten"
         );
     }
 
@@ -3015,7 +3183,13 @@ mod tests {
         // Short debounce so the fed event reaches a flush quickly; that flush
         // then parks on the already-full channel.
         let debounce = Duration::from_millis(20);
-        let task = tokio::spawn(debouncer_task(raw_rx, out_tx, debounce, shutdown_rx));
+        let task = tokio::spawn(debouncer_task(
+            raw_rx,
+            out_tx,
+            debounce,
+            shutdown_rx,
+            Arc::new(Mutex::new(HashMap::new())),
+        ));
 
         // Feed one event. Once the debouncer flushes it, the send parks on the
         // saturated channel — the undrained receiver never releases a slot — so
@@ -3359,7 +3533,13 @@ mod tests {
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();
 
         let debounce = Duration::from_millis(100);
-        let task = tokio::spawn(debouncer_task(raw_rx, out_tx, debounce, shutdown_rx));
+        let task = tokio::spawn(debouncer_task(
+            raw_rx,
+            out_tx,
+            debounce,
+            shutdown_rx,
+            Arc::new(Mutex::new(HashMap::new())),
+        ));
 
         // Producer: hammer the SAME path as fast as the bounded bridge will
         // accept, until the consumer below sets `done` (its mid-burst proof
@@ -3432,7 +3612,13 @@ mod tests {
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();
 
         let debounce = Duration::from_millis(100);
-        let task = tokio::spawn(debouncer_task(raw_rx, out_tx, debounce, shutdown_rx));
+        let task = tokio::spawn(debouncer_task(
+            raw_rx,
+            out_tx,
+            debounce,
+            shutdown_rx,
+            Arc::new(Mutex::new(HashMap::new())),
+        ));
 
         // Producer: a flood of DISTINCT paths (like a bulk checkout) until the
         // consumer below sets `done` (its 50-path mid-burst proof landed) or
@@ -3568,7 +3754,13 @@ mod tests {
 
         // One hour: no time-based flush can fire mid-test (see header).
         let debounce = Duration::from_secs(3600);
-        let task = tokio::spawn(debouncer_task(raw_rx, out_tx, debounce, shutdown_rx));
+        let task = tokio::spawn(debouncer_task(
+            raw_rx,
+            out_tx,
+            debounce,
+            shutdown_rx,
+            Arc::new(Mutex::new(HashMap::new())),
+        ));
 
         for evt in events {
             raw_tx.send(evt).expect("feed synthetic event");

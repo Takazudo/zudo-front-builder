@@ -138,9 +138,10 @@ async fn modify_of_preexisting_file_after_handshake_with(backend: WatchBackend) 
 
     let change = wait_for(&mut rx, &target, Duration::from_secs(5)).await;
     let change = change.expect("modify of a pre-existing file must be delivered after handshake");
-    assert!(
-        matches!(change.kind, ChangeKind::Modified | ChangeKind::Created),
-        "overwrite of an existing file should report Modified/Created, got {:?}",
+    assert_eq!(
+        change.kind,
+        ChangeKind::Modified,
+        "overwrite of an existing file must report Modified, got {:?}",
         change.kind,
     );
 }
@@ -153,6 +154,64 @@ async fn modify_of_preexisting_file_after_handshake_is_delivered() {
 #[tokio::test]
 async fn modify_of_preexisting_file_after_handshake_is_delivered_poll_backend() {
     modify_of_preexisting_file_after_handshake_with(common::poll_backend()).await;
+}
+
+/// #5410: deleting a pre-existing file and writing it again is a new
+/// identity, so the recreate stays `Created` and discovery still runs.
+async fn recreate_of_preexisting_file_after_handshake_with(backend: WatchBackend) {
+    let tmp = tempdir().expect("tempdir");
+    let root = tmp.path().canonicalize().expect("canonicalize root");
+    let target = root.join("replace_me.md");
+    fs::write(&target, b"# v1\n").expect("create before watch");
+
+    fs::File::options()
+        .write(true)
+        .open(&target)
+        .expect("open for backdate")
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(2))
+        .expect("backdate mtime");
+
+    let (_watcher, mut rx) = start_with(&root, backend);
+    handshake_live(&root, &mut rx).await;
+
+    fs::remove_file(&target).expect("remove");
+    // The poll backend observes the recreate on a later scan; give the
+    // removal a chance to land first so the two events are not coalesced
+    // into a single Modified restore.
+    let _ = wait_for(&mut rx, &target, Duration::from_secs(5)).await;
+    fs::write(&target, b"# v2\n").expect("recreate");
+    fs::File::options()
+        .write(true)
+        .open(&target)
+        .expect("open for recreate mtime")
+        .set_modified(std::time::SystemTime::now() + Duration::from_secs(2))
+        .expect("bump recreate mtime");
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut saw_created = false;
+    while std::time::Instant::now() < deadline {
+        let Some(change) = wait_for(&mut rx, &target, Duration::from_millis(400)).await else {
+            continue;
+        };
+        if change.kind == ChangeKind::Created {
+            saw_created = true;
+            break;
+        }
+    }
+    assert!(
+        saw_created,
+        "recreating a deleted file must report Created so a new path is discovered"
+    );
+}
+
+#[tokio::test]
+async fn recreate_of_preexisting_file_after_handshake_reports_created() {
+    recreate_of_preexisting_file_after_handshake_with(WatchBackend::Native).await;
+}
+
+#[tokio::test]
+async fn recreate_of_preexisting_file_after_handshake_reports_created_poll_backend() {
+    recreate_of_preexisting_file_after_handshake_with(common::poll_backend()).await;
 }
 
 /// A brand-new CREATE after the handshake is delivered. This is the case the
