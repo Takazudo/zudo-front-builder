@@ -13,7 +13,6 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
-#[cfg(unix)]
 use zfb_test_utils::zfb_binary;
 
 fn fixture(name: &str) -> PathBuf {
