@@ -616,15 +616,16 @@ fn resolve_plugins_from_value(raw_value: &serde_json::Value, dir: &Path) -> Resu
 /// Resolve a single plugin `name` to a `file://` URL string for the
 /// relative/absolute-path case.
 ///
-/// Returns `Ok(Some(url))` for relative (`./`, `../`) or absolute (`/`)
-/// paths, checking that the file actually exists. Returns `Ok(None)` for
+/// Returns `Ok(Some(url))` for relative (`./`, `../`) or absolute paths,
+/// checking that the file actually exists. Absolute includes a POSIX `/`
+/// root and, on Windows, a drive or UNC spelling. Returns `Ok(None)` for
 /// bare specifiers — the caller resolves them via
 /// [`crate::node_resolve::resolve_node_bare_specifier`] (both JSON and TS
 /// paths share the same resolver since #418). Returns `Err` when a
 /// relative/absolute path does not exist on disk.
 pub fn resolve_plugin_path_to_file_url(name: &str, dir: &Path) -> Result<Option<String>> {
     let is_relative = name.starts_with("./") || name.starts_with("../");
-    let is_absolute = name.starts_with('/');
+    let is_absolute = zfb_types::authored_path_is_absolute(name);
     if is_relative || is_absolute {
         let raw_path = if is_relative {
             dir.join(name)
@@ -639,11 +640,15 @@ pub fn resolve_plugin_path_to_file_url(name: &str, dir: &Path) -> Result<Option<
                 raw_path.display()
             )
         })?;
-        let url = url::Url::from_file_path(&canonical).map_err(|()| {
+        // `from_file_path` rejects a `\\?\` verbatim spelling on some
+        // Windows URL parsers; the ordinary drive form is the file URL
+        // consumers already round-trip.
+        let ordinary = zfb_types::ordinary_disk_path(&canonical);
+        let url = url::Url::from_file_path(&ordinary).map_err(|()| {
             anyhow!(
                 "plugin {:?}: failed to convert {} to a file:// URL",
                 name,
-                canonical.display()
+                ordinary.display()
             )
         })?;
         Ok(Some(url.into()))

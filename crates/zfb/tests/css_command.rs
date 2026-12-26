@@ -1163,7 +1163,10 @@ fn root_package_wind_source_isolation_is_scoped_and_keeps_other_inputs() {
     let enabled_audit = audit(&app, "build", true);
     assert_failure(&enabled_audit, "rootPackage true build-plan audit");
     let enabled_stdout = process_stdout(&enabled_audit);
-    let root_package_entry = format!("root root-package {} (required)", workspace.display());
+    let root_package_entry = format!(
+        "root root-package {} (required)",
+        zfb_types::ordinary_posix_path_string(&workspace)
+    );
     assert!(
         enabled_stdout.contains(&root_package_entry),
         "{enabled_stdout}"

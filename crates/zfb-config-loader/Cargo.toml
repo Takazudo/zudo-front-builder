@@ -45,6 +45,7 @@ zfb-bundler = { path = "../zfb-bundler" }
 # this native crate picks the default native one (zfb-build used to supply it
 # through feature unification).
 zfb-render = { path = "../zfb-render", default-features = false, features = ["syntect-onig"] }
+zfb-types = { path = "../zfb-types" }
 anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

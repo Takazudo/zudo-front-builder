@@ -692,12 +692,9 @@ const TICK_FAILURE_PREFIX: &str = "[zfb] rebuild tick failed; watcher staying al
 const TICK_INTAKE_PREFIX: &str = "[zfb-timing] intake paths:";
 const TICK_ISLANDS_PUBLISHED: &str = "[zfb-timing] tick: islands published";
 
-/// The spelling the dev server uses for `path` in diagnostics. On Windows a
-/// canonicalized root is the verbatim `\\?\C:\...` form, while diagnostics
-/// print the ordinary `C:\...` drive form; elsewhere the path is unchanged.
-/// A forward-slash relative path in this host's separator, as diagnostics print it.
-fn native_path(relative: &str) -> String {
-    relative.replace('/', std::path::MAIN_SEPARATOR_STR)
+/// User-facing diagnostics print relative paths with `/` on every host.
+fn diagnostic_path(relative: &str) -> String {
+    relative.replace('\\', "/")
 }
 
 fn user_facing_path(path: &Path) -> String {
@@ -1204,7 +1201,7 @@ export default function Home() {
         "both local definitions must be located: {diagnostic}"
     );
     assert!(
-        diagnostic.contains(&native_path("pages/index.tsx")),
+        diagnostic.contains(&diagnostic_path("pages/index.tsx")),
         "both boundary sites must be located: {diagnostic}"
     );
     assert_no_published_islands(&local_collision);
@@ -1239,15 +1236,15 @@ export default function Home() {
     );
     assert!(diagnostic.contains("PackedTwin"), "{diagnostic}");
     assert!(
-        diagnostic.contains(&native_path("conflicts/one.js")),
+        diagnostic.contains(&diagnostic_path("conflicts/one.js")),
         "first packaged definition missing: {diagnostic}"
     );
     assert!(
-        diagnostic.contains(&native_path("conflicts/two.js")),
+        diagnostic.contains(&diagnostic_path("conflicts/two.js")),
         "second packaged definition missing: {diagnostic}"
     );
     assert!(
-        diagnostic.contains(&native_path("pages/index.tsx")),
+        diagnostic.contains(&diagnostic_path("pages/index.tsx")),
         "packed boundary sites must be located: {diagnostic}"
     );
     assert_no_published_islands(&package_collision);
@@ -1282,7 +1279,7 @@ export default function Home() {
     assert!(diagnostic.contains("ambiguous export *"), "{diagnostic}");
     assert!(diagnostic.contains("StarChoice"), "{diagnostic}");
     assert!(
-        diagnostic.contains(&native_path("pages/index.tsx")),
+        diagnostic.contains(&diagnostic_path("pages/index.tsx")),
         "{diagnostic}"
     );
     assert_no_published_islands(&ambiguous_star);
@@ -1324,11 +1321,11 @@ export default function Home() {
     );
     assert!(diagnostic.contains("SourceDistTwin"), "{diagnostic}");
     assert!(
-        diagnostic.contains(&native_path("components/source.tsx")),
+        diagnostic.contains(&diagnostic_path("components/source.tsx")),
         "{diagnostic}"
     );
     assert!(
-        diagnostic.contains(&native_path("compiled/source.js")),
+        diagnostic.contains(&diagnostic_path("compiled/source.js")),
         "{diagnostic}"
     );
     assert_no_published_islands(&source_dist);
@@ -1433,7 +1430,7 @@ export default function Home({ entry }: { entry?: PreparedEntry }) {
         "the opaque map wrapper diagnostic changed: {diagnostic}"
     );
     assert!(
-        diagnostic.contains(&native_path("pages/_mdx-components.tsx")),
+        diagnostic.contains(&diagnostic_path("pages/_mdx-components.tsx")),
         "the opaque map wrapper diagnostic must locate its source: {diagnostic}"
     );
     assert_no_published_islands(&opaque_map_wrapper);
@@ -1473,7 +1470,7 @@ export default function Home() {
         "{diagnostic}"
     );
     assert!(
-        diagnostic.contains(&native_path("pages/index.tsx")),
+        diagnostic.contains(&diagnostic_path("pages/index.tsx")),
         "diagnostic must locate the source site: {diagnostic}"
     );
     assert!(
@@ -1578,7 +1575,7 @@ export default function Home() {{
                 "{name} must keep the source-located outer diagnostic: {diagnostic}"
             );
             assert!(
-                diagnostic.contains(&native_path("pages/index.tsx"))
+                diagnostic.contains(&diagnostic_path("pages/index.tsx"))
                     && diagnostic.contains("; see concepts/islands#boundary-discovery-and-migration"),
                 "{name} must retain the source location and migration anchor: {diagnostic}"
             );

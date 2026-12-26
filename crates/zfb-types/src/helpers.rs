@@ -175,6 +175,56 @@ pub fn path_is_within(path: &Path, root: &Path) -> bool {
     ordinary_disk_path(path).starts_with(ordinary_disk_path(root))
 }
 
+/// Project-relative POSIX spelling of `path` when it lies under `project_root`.
+///
+/// Windows `canonicalize` adds a `\\?\` prefix and native separators, so a
+/// child check that uses `strip_prefix` on the raw paths fails and diagnostics
+/// leak an absolute path. Ordinary-drive comparison plus `/` separators keeps
+/// the authored relative form (`styles/global.css`) on every host.
+///
+/// A declared project root may be a symlink or junction whose spelling differs
+/// from the resolved child. Canonical identities are compared when both sides
+/// exist; a missing child still strips against the canonical root so optional
+/// directories stay relative.
+pub fn project_relative_posix_string(path: &Path, project_root: &Path) -> String {
+    let ordinary_path = ordinary_disk_path(path);
+    let ordinary_root = ordinary_disk_path(project_root);
+    if let Ok(relative) = ordinary_path.strip_prefix(&ordinary_root) {
+        return relative_posix_or_dot(relative);
+    }
+    if let Ok(canonical_root) = project_root.canonicalize() {
+        let ordinary_canonical_root = ordinary_disk_path(&canonical_root);
+        if let Ok(canonical_path) = path.canonicalize() {
+            if let Ok(relative) =
+                ordinary_disk_path(&canonical_path).strip_prefix(&ordinary_canonical_root)
+            {
+                return relative_posix_or_dot(relative);
+            }
+        }
+        if let Ok(relative) = ordinary_path.strip_prefix(&ordinary_canonical_root) {
+            return relative_posix_or_dot(relative);
+        }
+        if let Ok(canonical_path) = path.canonicalize() {
+            if let Ok(relative) = ordinary_disk_path(&canonical_path).strip_prefix(&ordinary_root) {
+                return relative_posix_or_dot(relative);
+            }
+        }
+    } else if let Ok(canonical_path) = path.canonicalize() {
+        if let Ok(relative) = ordinary_disk_path(&canonical_path).strip_prefix(&ordinary_root) {
+            return relative_posix_or_dot(relative);
+        }
+    }
+    ordinary_posix_path_string(path)
+}
+
+fn relative_posix_or_dot(relative: &Path) -> String {
+    if relative.as_os_str().is_empty() {
+        ".".to_owned()
+    } else {
+        path_to_posix_string(relative)
+    }
+}
+
 // ── node_modules path detection ───────────────────────────────────────────────
 
 /// True when any path component is literally `node_modules` — i.e. the path
@@ -489,6 +539,54 @@ mod tests {
                 Path::new("/proj")
             ));
         }
+    }
+
+    #[test]
+    fn project_relative_posix_string_strips_root_and_verbatim_prefix() {
+        if cfg!(windows) {
+            assert_eq!(
+                project_relative_posix_string(
+                    Path::new(r"\\?\C:\proj\styles\global.css"),
+                    Path::new(r"C:\proj")
+                ),
+                "styles/global.css"
+            );
+            assert_eq!(
+                project_relative_posix_string(Path::new(r"C:\proj"), Path::new(r"\\?\C:\proj")),
+                "."
+            );
+        } else {
+            assert_eq!(
+                project_relative_posix_string(
+                    Path::new("/proj/styles/global.css"),
+                    Path::new("/proj")
+                ),
+                "styles/global.css"
+            );
+        }
+    }
+
+    #[test]
+    fn project_relative_posix_string_follows_declared_root_link() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        std::fs::create_dir(&project).unwrap();
+        let widgets = project.join("widgets");
+        std::fs::create_dir(&widgets).unwrap();
+        let link = temp.path().join("project-link");
+        crate::directory_link::create(&project, &link).unwrap();
+
+        assert_eq!(
+            project_relative_posix_string(&widgets.canonicalize().unwrap(), &link),
+            "widgets"
+        );
+        assert_eq!(
+            project_relative_posix_string(
+                &project.canonicalize().unwrap().join("components"),
+                &link
+            ),
+            "components"
+        );
     }
 
     // ── has_node_modules_segment ──────────────────────────────────────────────

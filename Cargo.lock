@@ -7000,6 +7000,7 @@ dependencies = [
  "zfb-bundler",
  "zfb-compiler-worker",
  "zfb-render",
+ "zfb-types",
 ]
 
 [[package]]

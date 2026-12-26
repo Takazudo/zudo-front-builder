@@ -229,7 +229,9 @@ fn explicit_source_exclusion_reasons(
     let mut reasons = Vec::new();
     let mut seen = BTreeSet::new();
     let mut push_reason = |path: &Path, description: String| {
-        let canonical_path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let canonical_path = zfb_types::ordinary_disk_path(
+            &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+        );
         if seen.insert(canonical_path.clone()) {
             reasons.push(ExplicitSourceExclusion {
                 canonical_path,
@@ -294,8 +296,8 @@ fn project_relative_display(project_root: &Path, path: &Path) -> String {
                 zfb_types::canonicalize_existing_prefix(path).unwrap_or_else(|| path.to_path_buf());
             path.strip_prefix(project).map(Path::to_path_buf)
         })
-        .map(|relative| relative.display().to_string())
-        .unwrap_or_else(|_| path.display().to_string())
+        .map(|relative| zfb_types::path_to_posix_string(&relative))
+        .unwrap_or_else(|_| zfb_types::ordinary_posix_path_string(path))
 }
 
 fn canonical_or_raw(path: &Path) -> PathBuf {
@@ -312,7 +314,7 @@ fn matching_exclusion<'a>(
         .enumerate()
         .find(|(_, reason)| match &reason.author {
             Some(matcher) => matcher.matches_identity(path, Some(&canonical_path)),
-            None => canonical_path.starts_with(&reason.canonical_path),
+            None => zfb_types::path_is_within(&canonical_path, &reason.canonical_path),
         })
 }
 
@@ -351,16 +353,32 @@ fn explicit_source_roots(
     source_index: usize,
     exclusion_reasons: &[ExplicitSourceExclusion],
 ) -> Result<(Vec<PositiveRoot>, Option<String>)> {
-    let matches = if path_has_glob(pattern) {
-        glob_source_files(pattern)?
-    } else if pattern.is_file() {
-        vec![pattern.to_path_buf()]
-    } else if pattern.is_dir() {
+    // `canonicalize` yields `\\?\C:\...` on Windows. The `?` in that prefix
+    // is not a glob metacharacter, so glob detection and walking use the
+    // ordinary drive spelling. Stored roots keep the canonical identity.
+    let ordinary_pattern = zfb_types::ordinary_disk_path(pattern);
+    let restore_canonical = pattern != ordinary_pattern.as_path();
+    let stored_path = |path: &Path| {
+        if restore_canonical {
+            canonical_or_raw(path)
+        } else {
+            path.to_path_buf()
+        }
+    };
+    let matches = if path_has_glob(&ordinary_pattern) {
+        glob_source_files(&ordinary_pattern)?
+            .into_iter()
+            .map(|path| stored_path(&path))
+            .collect()
+    } else if ordinary_pattern.is_file() {
+        vec![stored_path(&ordinary_pattern)]
+    } else if ordinary_pattern.is_dir() {
+        let directory = stored_path(&ordinary_pattern);
         // Directory declarations are classified by their root only. Descendant
         // files filtered by exclusions during the walk are out of scope here.
-        if let Some((_, reason)) = matching_exclusion(pattern, exclusion_reasons) {
+        if let Some((_, reason)) = matching_exclusion(&directory, exclusion_reasons) {
             return Err(explicit_source_error(
-                pattern,
+                &directory,
                 format!(
                     "--source {authored:?} matched 1 directory root, all excluded: 1 {}",
                     reason.description
@@ -370,7 +388,7 @@ fn explicit_source_roots(
         return Ok((
             vec![PositiveRoot {
                 label: format!("cli/source-{source_index:04}"),
-                declaring_dir: pattern.to_path_buf(),
+                declaring_dir: directory,
                 path: PathBuf::from("."),
                 required: true,
                 exclusions: BTreeSet::new(),
@@ -385,7 +403,7 @@ fn explicit_source_roots(
     if matches.is_empty() {
         bail!(
             "--source glob {authored:?} matched zero files (resolved as {})",
-            pattern.display()
+            zfb_types::ordinary_posix_path_string(&ordinary_pattern)
         );
     }
     let supported = ["tsx", "ts", "jsx", "js", "mdx", "md", "html", "mjs"];
@@ -412,10 +430,11 @@ fn explicit_source_roots(
     let mut accepted = Vec::with_capacity(matches.len());
     let mut excluded_counts = BTreeMap::<usize, usize>::new();
     for (match_index, path) in matches.iter().enumerate() {
-        if let Some((reason_index, _)) = matching_exclusion(path, exclusion_reasons) {
+        let canonical_match = canonical_or_raw(path);
+        if let Some((reason_index, _)) = matching_exclusion(&canonical_match, exclusion_reasons) {
             *excluded_counts.entry(reason_index).or_default() += 1;
         } else {
-            accepted.push((match_index, path));
+            accepted.push((match_index, path.clone()));
         }
     }
     if accepted.is_empty() {
@@ -445,7 +464,7 @@ fn explicit_source_roots(
         let name = path
             .file_name()
             .context("explicit --source path has no filename")?;
-        let label = if path_has_glob(pattern) {
+        let label = if path_has_glob(&ordinary_pattern) {
             format!("cli/source-{source_index:04}/match-{match_index:04}")
         } else {
             format!("cli/source-{source_index:04}")
@@ -463,16 +482,20 @@ fn explicit_source_roots(
 }
 
 fn path_has_glob(path: &Path) -> bool {
-    path.components().any(|component| {
-        component
-            .as_os_str()
-            .to_string_lossy()
-            .bytes()
-            .any(|byte| matches!(byte, b'*' | b'?' | b'[' | b'{'))
-    })
+    zfb_types::ordinary_disk_path(path)
+        .components()
+        .any(|component| {
+            component
+                .as_os_str()
+                .to_string_lossy()
+                .bytes()
+                .any(|byte| matches!(byte, b'*' | b'?' | b'[' | b'{'))
+        })
 }
 
 fn glob_source_files(pattern: &Path) -> Result<Vec<PathBuf>> {
+    let ordinary_pattern = zfb_types::ordinary_disk_path(pattern);
+    let pattern = ordinary_pattern.as_path();
     let components = pattern.components().collect::<Vec<_>>();
     let wildcard_at = components
         .iter()
