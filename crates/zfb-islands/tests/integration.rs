@@ -7,11 +7,14 @@
 use std::path::{Path, PathBuf};
 
 use zfb_islands::{
-    bundle_link_href, manifest_json, module_worker_filename, scan_islands, scan_islands_with_meta,
-    scan_islands_with_meta_and_first_party_root, BundleConfig, BundleOutput, ClientBundler,
-    FsResolver, Island, IslandsBundleBuildIdentityError, IslandsBundler, IslandsBundlerConfig,
-    Manifest, ModuleWorkerBundleEntry, NativeRustBundler, StageAuditPolicy,
-    WorkspacePackageImportEdge,
+    bundle_link_href, manifest_json, module_worker_filename, scan_islands, BundleConfig,
+    BundleOutput, ClientBundler, FsResolver, Island, IslandsBundleBuildIdentityError,
+    IslandsBundler, IslandsBundlerConfig, Manifest, ModuleWorkerBundleEntry, NativeRustBundler,
+    StageAuditPolicy,
+};
+#[cfg(unix)]
+use zfb_islands::{
+    scan_islands_with_meta, scan_islands_with_meta_and_first_party_root, WorkspacePackageImportEdge,
 };
 
 const TEST_BUILD_TOKEN: &str = "0123456789abcdef";
@@ -2448,15 +2451,29 @@ fn two_islands_fixture_yields_two_entry_manifest() {
 // removed, and running the bundle under node proves it evaluates (the #1385
 // crash was `import.meta.glob` being `undefined` at module-init).
 
-/// Symlink `from` -> `to` for the shadow (unix) / copy-fallback elsewhere.
-#[cfg(unix)]
+/// Link `from` into the shadow. Directories use a Unix symlink or a Windows
+/// junction; files use a real symlink so `--preserve-symlinks` stays load-bearing.
 fn shadow_link(from: &Path, to: &Path) {
-    std::os::unix::fs::symlink(from, to).expect("symlink");
-}
-#[cfg(not(unix))]
-fn shadow_link(from: &Path, to: &Path) {
-    // Windows islands shadows are out of scope (#1404); tests run on unix CI.
-    std::fs::copy(from, to).map(|_| ()).expect("copy fallback");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(from, to).expect("symlink");
+    }
+    #[cfg(windows)]
+    {
+        if from.is_dir() {
+            zfb_types::directory_link::create(from, to).unwrap_or_else(|e| {
+                panic!("directory link {} -> {}: {e}", to.display(), from.display())
+            });
+        } else {
+            std::os::windows::fs::symlink_file(from, to).unwrap_or_else(|e| {
+                panic!("file symlink {} -> {}: {e}", to.display(), from.display())
+            });
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        std::fs::copy(from, to).map(|_| ()).expect("copy fallback");
+    }
 }
 
 /// Build a real project tree + a hand-materialised shadow of it under a fresh

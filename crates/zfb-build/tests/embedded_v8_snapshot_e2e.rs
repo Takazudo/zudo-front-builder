@@ -72,6 +72,76 @@ fn owned_pipeline_spec() -> PipelineSpec {
     }
 }
 
+#[cfg(feature = "direct-v8")]
+fn link_test_dir(target: &Path, link: &Path) {
+    // A Windows junction makes nested relative pnpm links resolve from the
+    // junction path, so `packages/zfb` cannot see `@takazudo/zfb-slugify`.
+    // Directory symlinks keep the Unix fixture layout.
+    #[cfg(unix)]
+    let result = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let result = std::path::absolute(target)
+        .and_then(|absolute| std::os::windows::fs::symlink_dir(absolute, link));
+    #[cfg(not(any(unix, windows)))]
+    let result = zfb_types::directory_link::create(target, link);
+    result.unwrap_or_else(|e| {
+        panic!(
+            "link package dir {} -> {}: {e}",
+            link.display(),
+            target.display()
+        )
+    });
+}
+
+#[cfg(feature = "direct-v8")]
+fn unlink_test_dir_if_present(link: &Path) {
+    if fs::symlink_metadata(link).is_ok() {
+        zfb_types::directory_link::remove(link)
+            .unwrap_or_else(|e| panic!("unlink package dir {}: {e}", link.display()));
+    }
+}
+
+#[cfg(feature = "direct-v8")]
+fn link_copied_symlink(target: &Path, source_link: &Path, dest_link: &Path) -> std::io::Result<()> {
+    let resolved = if target.is_absolute() {
+        target.to_path_buf()
+    } else {
+        source_link
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(target)
+    };
+    if resolved.is_dir() {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, dest_link)
+        }
+        #[cfg(windows)]
+        {
+            std::path::absolute(&resolved)
+                .and_then(|absolute| std::os::windows::fs::symlink_dir(absolute, dest_link))
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            zfb_types::directory_link::create(&resolved, dest_link)
+        }
+    } else {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, dest_link)
+        }
+        #[cfg(windows)]
+        {
+            std::os::windows::fs::symlink_file(&resolved, dest_link)
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = dest_link;
+            Ok(())
+        }
+    }
+}
+
 /// Build a minimal `BundlerInput` that uses `mock_bundle_output` so
 /// the test doesn't need a real bundler pass. The mock output satisfies
 /// the bundler's post-processing expectations (routes export).
@@ -464,9 +534,7 @@ fn make_test_node_modules() -> Option<tempfile::TempDir> {
             return None;
         }
         let dst = nm.join(pkg);
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&src, &dst)
-            .unwrap_or_else(|e| panic!("symlink {}: {e}", src.display()));
+        link_test_dir(&src, &dst);
     }
 
     // `@takazudo/zfb-runtime` and `@takazudo/zfb` both come from the
@@ -478,23 +546,17 @@ fn make_test_node_modules() -> Option<tempfile::TempDir> {
     fs::create_dir_all(&takazudo_dir).expect("create @takazudo dir");
     let zfb_runtime_src = worktree_root.join("packages/zfb-runtime");
     let zfb_runtime_dst = takazudo_dir.join("zfb-runtime");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_runtime_src, &zfb_runtime_dst)
-        .unwrap_or_else(|e| panic!("symlink @takazudo/zfb-runtime: {e}"));
+    link_test_dir(&zfb_runtime_src, &zfb_runtime_dst);
 
     let zfb_src = worktree_root.join("packages/zfb");
     let zfb_dst_scoped = takazudo_dir.join("zfb");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_src, &zfb_dst_scoped)
-        .unwrap_or_else(|e| panic!("symlink @takazudo/zfb: {e}"));
+    link_test_dir(&zfb_src, &zfb_dst_scoped);
     // Also keep the bare `zfb` name available for any code path that
     // still resolves it directly (the bundler's alias targets the scoped
     // form for production builds, but unit tests sometimes import the
     // bare form).
     let zfb_dst_bare = nm.join("zfb");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_src, &zfb_dst_bare)
-        .unwrap_or_else(|e| panic!("symlink zfb: {e}"));
+    link_test_dir(&zfb_src, &zfb_dst_bare);
 
     Some(tmp)
 }
@@ -1086,8 +1148,7 @@ fn make_dual_zfb_node_modules() -> Option<tempfile::TempDir> {
             );
             return None;
         }
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&src, nm.join(pkg)).expect("symlink generic dep");
+        link_test_dir(&src, &nm.join(pkg));
     }
 
     let takazudo_dir = nm.join("@takazudo");
@@ -1097,13 +1158,9 @@ fn make_dual_zfb_node_modules() -> Option<tempfile::TempDir> {
     let zfb_runtime_src = worktree_root.join("packages/zfb-runtime");
 
     // Path A — the consumer's top-level @takazudo/zfb.
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_src, takazudo_dir.join("zfb"))
-        .expect("symlink top-level @takazudo/zfb");
+    link_test_dir(&zfb_src, &takazudo_dir.join("zfb"));
     // Top-level @takazudo/zfb-runtime.
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_runtime_src, takazudo_dir.join("zfb-runtime"))
-        .expect("symlink top-level @takazudo/zfb-runtime");
+    link_test_dir(&zfb_runtime_src, &takazudo_dir.join("zfb-runtime"));
 
     // Path B — the nested @takazudo/zfb inside zfb-runtime's own
     // node_modules. We materialise this as `node_modules/@takazudo/zfb-runtime-nested/`
@@ -1147,23 +1204,18 @@ fn make_dual_zfb_node_modules() -> Option<tempfile::TempDir> {
     // it before re-creating so this helper is idempotent regardless of
     // whether pnpm has linked the workspace dep.
     let nested_zfb = copy_takazudo.join("zfb");
-    let _ = fs::remove_file(&nested_zfb);
+    unlink_test_dir_if_present(&nested_zfb);
     let _ = fs::remove_dir_all(&nested_zfb);
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_src, &nested_zfb).expect("symlink nested @takazudo/zfb");
+    link_test_dir(&zfb_src, &nested_zfb);
     // Replace the top-level @takazudo/zfb-runtime symlink with one pointing
     // at the copy so resolution from `import "@takazudo/zfb-runtime"`
     // lands inside our private node_modules tree.
-    fs::remove_file(takazudo_dir.join("zfb-runtime"))
-        .expect("remove placeholder @takazudo/zfb-runtime symlink");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_runtime_copy, takazudo_dir.join("zfb-runtime"))
-        .expect("symlink @takazudo/zfb-runtime to the copy");
+    unlink_test_dir_if_present(&takazudo_dir.join("zfb-runtime"));
+    link_test_dir(&zfb_runtime_copy, &takazudo_dir.join("zfb-runtime"));
 
     // Also keep the bare `zfb` name available — `bundler.rs` rewrites
     // some specifiers to `zfb` and esbuild expects that to resolve.
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&zfb_src, nm.join("zfb")).expect("symlink bare zfb");
+    link_test_dir(&zfb_src, &nm.join("zfb"));
 
     Some(tmp)
 }
@@ -1185,8 +1237,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
             // resolver only needs package.json + dist source files; the
             // copy doesn't have to mirror symlinks 1:1.
             let target = fs::read_link(entry.path())?;
-            #[cfg(unix)]
-            let _ = std::os::unix::fs::symlink(target, &dst_path);
+            let _ = link_copied_symlink(&target, &entry.path(), &dst_path);
         } else {
             fs::copy(entry.path(), &dst_path)?;
         }
