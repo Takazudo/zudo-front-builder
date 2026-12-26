@@ -8856,13 +8856,26 @@ fn build_post_build_manifest(
     // pages root, outside project_root) report `pages/<rel>` rather than the
     // ephemeral absolute temp path (#1193); otherwise fall back to the raw
     // path (matches the pre-#1193 behaviour for any unexpected shape).
-    let manifest_source = |source_path: &Path| -> String {
-        if zfb_types::path_is_within(source_path, project_root) {
-            return zfb_types::project_relative_posix_string(source_path, project_root);
+    let relative_under = |path: &Path, root: &Path| -> Option<String> {
+        let displayed = zfb_types::project_relative_posix_string(path, root);
+        if displayed != zfb_types::ordinary_posix_path_string(path) {
+            Some(displayed)
+        } else {
+            None
         }
-        if zfb_types::path_is_within(source_path, build_pages_root) {
-            let relative = zfb_types::project_relative_posix_string(source_path, build_pages_root);
-            return format!("pages/{relative}");
+    };
+    let manifest_source = |source_path: &Path| -> String {
+        // Relativize through canonical identities so a symlinked project root
+        // still reports `pages/index.tsx` rather than the resolved absolute path.
+        if let Some(relative) = relative_under(source_path, project_root) {
+            return relative;
+        }
+        if let Some(relative) = relative_under(source_path, build_pages_root) {
+            return if relative == "." {
+                "pages".to_owned()
+            } else {
+                format!("pages/{relative}")
+            };
         }
         zfb_types::ordinary_posix_path_string(source_path)
     };
