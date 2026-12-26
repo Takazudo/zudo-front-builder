@@ -14,7 +14,7 @@
 # Jobs, each with only its own permissions:
 #   gate     scripts/release/coordinate-release.mjs gate. Builds on
 #            release-status.mjs (Step 0) plus the candidate contract:
-#              - the 11 manifests, the five changelog lanes and the A4
+#              - the 11 manifests, one or more changelog lanes and the A4
 #                measurement at the SHA
 #              - required CI on the SHA and Darwin admission of the owner-Mac
 #                inputs on the draft
