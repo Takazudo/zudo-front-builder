@@ -7,7 +7,8 @@
 //! line), the other files keep updating, and each recovers once fixed. An
 //! entry that was read correctly and is then broken keeps its last content,
 //! as before. A syntax error in a module pages import fails only the pages
-//! that use it (#5350).
+//! that use it (#5350). A route page that breaks while dev runs keeps open
+//! tabs on their page under the error overlay until the fix (#5381).
 //!
 //! Takes the cross-binary flock, so the binary is in nextest's
 //! `e2e-heavy-locked` group.
@@ -911,4 +912,73 @@ fn open_tabs_keep_their_page_while_a_component_is_broken() {
     fs::write(root.join("components/other.tsx"), OTHER).unwrap();
     events.wait(&server, from, "clear", |name, _| name == "clear");
     events.wait(&server, from, "page", |name, _| name == "page");
+}
+
+const PAGE_C: &str =
+    "export default function C() { return <html><body>PAGE_C<input id=\"typed\" /></body></html>; }\n";
+const BROKEN_PAGE_C: &str = "export default function C() { return <html><body>PAGE_C; }\n";
+const PAGE_B: &str =
+    "export default function B() { return <html><body>PAGE_B<input id=\"typed\" /></body></html>; }\n";
+const PAGE_B_V2: &str = "export default function B() { return <html><body>PAGE_B_V2<input id=\"typed\" /></body></html>; }\n";
+
+/// #5381: a route page that gets a syntax error while dev runs used to
+/// succeed the tick and send `page` to every open tab, so the broken page
+/// reloaded into the 500 page and other tabs dropped typed input. The
+/// same rule as a live module stub (#5350) now applies: tabs keep their
+/// page, the overlay shows the error, a good edit elsewhere does not
+/// reload, and the first clean tick clears the overlay and reloads.
+#[test]
+fn open_tabs_keep_their_page_while_a_page_is_broken() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    fs::write(root.join("pages/b.tsx"), PAGE_B).unwrap();
+    fs::write(root.join("pages/c.tsx"), PAGE_C).unwrap();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    let (status, body) = poll(port, "/b", |status, body| {
+        status == 200 && body.contains("PAGE_B")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    let (status, body) = poll(port, "/c", |status, body| {
+        status == 200 && body.contains("PAGE_C")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+
+    let events = Events::connect(port);
+    let from = events.len();
+    fs::write(root.join("pages/c.tsx"), BROKEN_PAGE_C).unwrap();
+    events.wait(&server, from, "page error", |name, data| {
+        name == "error" && data.contains("pages/c.tsx:")
+    });
+    let (status, body) = poll(port, "/c", |status, body| {
+        status == 500 && body.contains("pages/c.tsx:")
+    });
+    assert_eq!(status, 500, "{body}\n{}", server.logs());
+    let (status, body) = poll(port, "/b", |status, body| {
+        status == 200 && body.contains("PAGE_B")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+
+    // A good edit on another page still does not reload, as for a failed
+    // rebuild: a reload would drop typed input on every open tab.
+    fs::write(root.join("pages/b.tsx"), PAGE_B_V2).unwrap();
+    poll(port, "/b", |status, body| {
+        status == 200 && body.contains("PAGE_B_V2")
+    });
+    assert!(
+        !events.since(from).iter().any(|(name, _)| name == "page"),
+        "a tab reloaded while a page was broken: {:?}",
+        events.since(from)
+    );
+
+    let from = events.len();
+    fs::write(root.join("pages/c.tsx"), PAGE_C).unwrap();
+    events.wait(&server, from, "clear", |name, _| name == "clear");
+    events.wait(&server, from, "page", |name, _| name == "page");
+    let (status, body) = poll(port, "/c", |status, body| {
+        status == 200 && body.contains("PAGE_C")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
 }

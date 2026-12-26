@@ -8,7 +8,9 @@
 //!
 //! A stub stands in for a module that does not parse in the dev bundle
 //! (#5350), so its tick succeeds; its error stays shown, one entry per
-//! module, while the bundle imports the stub.
+//! module, while the bundle imports the stub. A route page that stands in
+//! for an error module (#5327, #5381) is the same: its tick succeeds, and
+//! its error stays shown until the page compiles again.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -33,7 +35,8 @@ struct State {
     /// The CSS pass failed since the last tick ended: the tick's own error
     /// is that failure, already held in `css`.
     css_failed_in_tick: bool,
-    /// The errors of the module stubs the bundle imports (#5350).
+    /// The errors of the module stubs the bundle imports (#5350) and of
+    /// the route pages standing in for an error module (#5381).
     stubs: Vec<String>,
     sent: Vec<String>,
 }
@@ -92,7 +95,8 @@ impl DevErrorOverlay {
 
     fn stub_messages(&self) -> Vec<String> {
         zfb_build::bundler::live_module_stub_errors()
-            .iter()
+            .into_iter()
+            .chain(zfb_build::bundler::live_page_error_module_errors())
             .map(|error| self.message(&anyhow::anyhow!("{error}")))
             .collect()
     }
