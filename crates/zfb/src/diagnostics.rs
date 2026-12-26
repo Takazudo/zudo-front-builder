@@ -683,11 +683,11 @@ pub fn display_path(path: &Path) -> String {
         .into_iter()
         .flatten()
     {
-        if path.starts_with(root) {
-            return project_relative(path, Some(root));
+        if zfb_types::path_is_within(path, root) {
+            return zfb_types::project_relative_posix_string(path, root);
         }
     }
-    project_relative(path, None)
+    zfb_types::ordinary_posix_path_string(path)
 }
 
 fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnostic {
@@ -855,9 +855,16 @@ fn relative_paths_in(text: &str) -> String {
     let cwd = std::env::current_dir().ok();
     let canonical = cwd.as_deref().and_then(|c| c.canonicalize().ok());
     for root in [cwd, canonical].into_iter().flatten() {
-        let root = root.to_string_lossy().into_owned();
-        if root.len() > 1 {
-            out = out.replace(&format!("{root}{}", std::path::MAIN_SEPARATOR), "");
+        let ordinary = zfb_types::ordinary_disk_path(&root);
+        for spelling in [
+            ordinary.to_string_lossy().into_owned(),
+            zfb_types::ordinary_posix_path_string(&ordinary),
+            root.to_string_lossy().into_owned(),
+        ] {
+            if spelling.len() > 1 {
+                out = out.replace(&format!("{spelling}{}", std::path::MAIN_SEPARATOR), "");
+                out = out.replace(&format!("{spelling}/"), "");
+            }
         }
     }
     out

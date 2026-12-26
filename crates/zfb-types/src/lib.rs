@@ -40,7 +40,8 @@ pub use helpers::{
     ancestor_node_modules_dirs, authored_path_is_absolute, canonicalize_existing_prefix,
     escape_html, has_node_modules_segment, import_specifier_has_query, import_specifier_query,
     import_specifier_suffix_start, json_string, normalize_path_lexical, ordinary_disk_path,
-    ordinary_posix_path_string, path_is_within, path_to_posix_string, split_import_specifier_query,
+    ordinary_posix_path_string, path_is_within, path_to_posix_string,
+    project_relative_posix_string, split_import_specifier_query,
 };
 pub use long_path::{current_dir_long, long_path_spelling};
 pub use module_workers::{

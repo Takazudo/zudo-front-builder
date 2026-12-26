@@ -3610,7 +3610,7 @@ pub(super) fn discover<R: Resolver>(
                         target.marker,
                         discovery.definition_location(&previous),
                         previous.binding,
-                        previous_use.display(),
+                        user_facing_path(&previous_use),
                         discovery.definition_location(&definition),
                         definition.binding,
                     ),
@@ -3636,24 +3636,11 @@ pub(super) fn discover<R: Resolver>(
 }
 
 /// Diagnostic spelling of a resolved (canonicalized) module path. On Windows
-/// `canonicalize` adds the `\\?\` verbatim prefix; a drive path reads as the
-/// same file without it, so users see `C:\...` like every other path in the
-/// message. Off Windows `\\?\` is an ordinary file name and stays.
+/// `canonicalize` adds the `\\?\` verbatim prefix and native separators; users
+/// see the ordinary POSIX drive form (`C:/site/components/a.tsx`). Off Windows
+/// `\\?\` is an ordinary file name and stays.
 fn user_facing_path(path: &Path) -> String {
-    let shown = path.display().to_string();
-    if cfg!(windows) {
-        if let Some(ordinary) = strip_verbatim_drive_prefix(&shown) {
-            return ordinary.to_string();
-        }
-    }
-    shown
-}
-
-fn strip_verbatim_drive_prefix(path: &str) -> Option<&str> {
-    let rest = path.strip_prefix(r"\\?\")?;
-    let bytes = rest.as_bytes();
-    (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\')
-        .then_some(rest)
+    zfb_types::ordinary_posix_path_string(path)
 }
 
 #[cfg(test)]
@@ -3661,19 +3648,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn diagnostic_paths_drop_only_a_verbatim_drive_prefix() {
-        assert_eq!(
-            strip_verbatim_drive_prefix(r"\\?\C:\site\components\a.tsx"),
-            Some(r"C:\site\components\a.tsx")
-        );
-        for unchanged in [
-            r"C:\site\components\a.tsx",
-            r"\\?\UNC\server\share\a.tsx",
-            r"\\?\C:",
-            "/site/components/a.tsx",
-        ] {
-            assert_eq!(strip_verbatim_drive_prefix(unchanged), None, "{unchanged}");
-        }
+    fn diagnostic_paths_use_posix_separators() {
         assert_eq!(
             user_facing_path(Path::new("/site/components/a.tsx")),
             "/site/components/a.tsx"
@@ -3685,7 +3660,7 @@ mod tests {
     fn diagnostic_paths_show_canonical_windows_modules_without_the_verbatim_prefix() {
         assert_eq!(
             user_facing_path(Path::new(r"\\?\C:\site\components\a.tsx")),
-            r"C:\site\components\a.tsx"
+            "C:/site/components/a.tsx"
         );
     }
 

@@ -79,10 +79,11 @@ impl CssDiagnosticOrigin {
     /// `path:line:column`, `path`, or the label, whichever is known.
     pub fn location(&self) -> Option<String> {
         let place = match (&self.path, self.line, self.column) {
-            (Some(path), Some(line), Some(column)) => {
-                Some(format!("{}:{line}:{column}", path.display()))
-            }
-            (Some(path), _, _) => Some(path.display().to_string()),
+            (Some(path), Some(line), Some(column)) => Some(format!(
+                "{}:{line}:{column}",
+                zfb_types::ordinary_posix_path_string(path)
+            )),
+            (Some(path), _, _) => Some(zfb_types::ordinary_posix_path_string(path)),
             _ => self
                 .source_id
                 .as_ref()

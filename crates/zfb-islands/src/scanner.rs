@@ -153,7 +153,10 @@ pub enum ScanError {
     },
     /// An actual boundary target could not be resolved to a supported,
     /// unambiguous runtime function.
-    #[error("unsupported island registration at {}:{line}:{column}: {message}", path.display())]
+    #[error(
+        "unsupported island registration at {}:{line}:{column}: {message}",
+        zfb_types::ordinary_posix_path_string(path)
+    )]
     Registration {
         /// Boundary use site.
         path: PathBuf,

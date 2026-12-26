@@ -3238,7 +3238,7 @@ fn raw_mirrored_import_meta_glob_offender(path: &Path, parse_error: Option<Strin
          raw-mirrored glob target/subtree file in the islands shadow, so it would ship \
          unexpanded and throw at hydration. Hoist the glob into an island-reachable \
          module so zfb can expand it, or replace it with explicit static imports.",
-        path.display()
+        zfb_types::ordinary_posix_path_string(path)
     )
 }
 
@@ -3432,7 +3432,7 @@ fn internal_shadow_config_path(project_root: &Path, config: &Path) -> Result<Opt
             normalized_config.display()
         )
     })?;
-    if !canonical_config.starts_with(canonical_root) {
+    if !zfb_types::path_is_within(&canonical_config, &canonical_root) {
         return Ok(None);
     }
     // Keep the lexical destination (including an in-project symlink name)
@@ -3477,6 +3477,10 @@ fn collect_shadow_config_chain(
     Ok(())
 }
 
+fn shadow_config_path_string(path: &Path) -> String {
+    zfb_types::ordinary_posix_path_string(path)
+}
+
 fn shadow_config_target_replacement(
     project_root: &Path,
     shadow_root: &Path,
@@ -3489,17 +3493,15 @@ fn shadow_config_target_replacement(
         // authored spelling byte-for-byte; only absolute targets that point
         // back into the project need rebasing into the shadow.
         return rebase_config_path_to_shadow(project_root, shadow_root, authored)
-            .map(|path| path.to_string_lossy().into_owned());
+            .map(|path| shadow_config_path_string(&path));
     }
 
     let resolved = zfb_plugin_resolver::resolve_tsconfig_path_target(base_dir, target);
     let resolved_path = Path::new(&resolved);
-    Some(
-        rebase_config_path_to_shadow(project_root, shadow_root, resolved_path)
-            .unwrap_or_else(|| resolved_path.to_path_buf())
-            .to_string_lossy()
-            .into_owned(),
-    )
+    Some(shadow_config_path_string(
+        &rebase_config_path_to_shadow(project_root, shadow_root, resolved_path)
+            .unwrap_or_else(|| resolved_path.to_path_buf()),
+    ))
 }
 
 fn rewrite_shadow_config_resolver_options(
@@ -3540,7 +3542,7 @@ fn rewrite_shadow_config_resolver_options(
             )
         };
         if let Some(replacement) = replacement {
-            let replacement = replacement.to_string_lossy().into_owned();
+            let replacement = shadow_config_path_string(&replacement);
             if replacement != base_url {
                 compiler_options.insert(
                     "baseUrl".to_string(),
@@ -3628,7 +3630,7 @@ fn islands_shadow_config_bytes(
                 let canonical_parent = parent.canonicalize().with_context(|| {
                     format!("canonicalize package extended config {}", parent.display())
                 })?;
-                rewritten.push(canonical_parent.to_string_lossy().into_owned());
+                rewritten.push(shadow_config_path_string(&canonical_parent));
                 changed = true;
                 has_external_path_extends = true;
             } else {
@@ -3658,12 +3660,9 @@ fn islands_shadow_config_bytes(
                             project_root.display()
                         )
                     })?;
-                rewritten.push(
-                    shadow_root
-                        .join(relative_parent)
-                        .to_string_lossy()
-                        .into_owned(),
-                );
+                rewritten.push(shadow_config_path_string(
+                    &shadow_root.join(relative_parent),
+                ));
                 changed = true;
             } else {
                 // Relative internal edges retain their spelling; collection
@@ -3676,7 +3675,7 @@ fn islands_shadow_config_bytes(
             // spelling after its leaf moves under a tempdir. Its effective
             // baseUrl/paths may still point back into this project, so those
             // resolver fields are rebased below as a local shadow override.
-            rewritten.push(canonical_parent.to_string_lossy().into_owned());
+            rewritten.push(shadow_config_path_string(&canonical_parent));
             changed = true;
             has_external_path_extends = true;
         }
@@ -3726,7 +3725,7 @@ fn islands_shadow_config_bytes(
             if let Some(base_url) = rebased_base_url {
                 compiler_options.insert(
                     "baseUrl".to_string(),
-                    serde_json::Value::String(base_url.to_string_lossy().into_owned()),
+                    serde_json::Value::String(shadow_config_path_string(&base_url)),
                 );
             }
         }
@@ -3765,17 +3764,19 @@ fn rebase_config_path_to_shadow(
         // external and must remain an absolute real-tree resolver target.
         if canonical_candidate
             .as_ref()
-            .is_some_and(|candidate| !candidate.starts_with(&canonical_root))
+            .is_some_and(|candidate| !zfb_types::path_is_within(candidate, &canonical_root))
         {
             return None;
         }
-        relative
+        relative.to_path_buf()
     } else {
-        canonical_candidate
-            .as_deref()
-            .unwrap_or(&normalized)
-            .strip_prefix(&canonical_root)
+        let ordinary_candidate =
+            zfb_types::ordinary_disk_path(canonical_candidate.as_deref().unwrap_or(&normalized));
+        let ordinary_root = zfb_types::ordinary_disk_path(&canonical_root);
+        ordinary_candidate
+            .strip_prefix(&ordinary_root)
             .ok()?
+            .to_path_buf()
     };
     if relative.as_os_str().is_empty() {
         Some(shadow_root.to_path_buf())
@@ -3801,7 +3802,7 @@ fn rebase_config_paths_to_shadow(
             else {
                 continue;
             };
-            let mut rebased = rebased_path.to_string_lossy().into_owned();
+            let mut rebased = shadow_config_path_string(&rebased_path);
             rebased.push_str(wildcard);
             *target = rebased;
             changed = true;
@@ -3827,7 +3828,7 @@ fn shadow_boundary_config_bytes(project_root: &Path, shadow_root: &Path) -> Resu
         })?;
         root.insert(
             "extends".to_string(),
-            serde_json::Value::String(canonical_ancestor.to_string_lossy().into_owned()),
+            serde_json::Value::String(shadow_config_path_string(&canonical_ancestor)),
         );
         let parsed = zfb_plugin_resolver::read_tsconfig_paths_file(&canonical_ancestor);
         let mut paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&canonical_ancestor);
@@ -3844,7 +3845,7 @@ fn shadow_boundary_config_bytes(project_root: &Path, shadow_root: &Path) -> Resu
             if let Some(base_url) = rebased_base_url {
                 compiler_options.insert(
                     "baseUrl".to_string(),
-                    serde_json::Value::String(base_url.to_string_lossy().into_owned()),
+                    serde_json::Value::String(shadow_config_path_string(&base_url)),
                 );
             }
             root.insert(
@@ -8856,13 +8857,14 @@ fn build_post_build_manifest(
     // ephemeral absolute temp path (#1193); otherwise fall back to the raw
     // path (matches the pre-#1193 behaviour for any unexpected shape).
     let manifest_source = |source_path: &Path| -> String {
-        if let Ok(rel) = source_path.strip_prefix(project_root) {
-            return rel.to_string_lossy().into_owned();
+        if zfb_types::path_is_within(source_path, project_root) {
+            return zfb_types::project_relative_posix_string(source_path, project_root);
         }
-        if let Ok(rel) = source_path.strip_prefix(build_pages_root) {
-            return Path::new("pages").join(rel).to_string_lossy().into_owned();
+        if zfb_types::path_is_within(source_path, build_pages_root) {
+            let relative = zfb_types::project_relative_posix_string(source_path, build_pages_root);
+            return format!("pages/{relative}");
         }
-        source_path.to_string_lossy().into_owned()
+        zfb_types::ordinary_posix_path_string(source_path)
     };
 
     let mut entries: Vec<PostBuildRouteEntry> = Vec::new();
@@ -8889,7 +8891,7 @@ fn build_post_build_manifest(
         // on-disk path the build writes.
         entries.push(PostBuildRouteEntry {
             url: zfb_render::paths::canonical_encode_path(&template),
-            output: output_path.to_string_lossy().into_owned(),
+            output: zfb_types::path_to_posix_string(&output_path),
             extension: ext,
             source,
             prerender,
@@ -8925,7 +8927,7 @@ fn build_post_build_manifest(
 
         entries.push(PostBuildRouteEntry {
             url: dyn_entry.url_path.clone(),
-            output: dyn_entry.output_path.to_string_lossy().into_owned(),
+            output: zfb_types::path_to_posix_string(&dyn_entry.output_path),
             extension: dyn_entry.extension.clone(),
             source,
             prerender,
@@ -10047,6 +10049,10 @@ fn copy_redirects_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn posix_config_path(path: impl AsRef<std::path::Path>) -> String {
+        zfb_types::ordinary_posix_path_string(path.as_ref())
+    }
 
     #[test]
     fn identity_only_islands_pass_suppresses_diagnostics() {
@@ -14985,7 +14991,7 @@ mod tests {
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&nested);
         assert_eq!(
             paths["@feature/*"][0],
-            shadow_root.join("components/feature/*").to_string_lossy(),
+            posix_config_path(shadow_root.join("components/feature/*")),
             "the copied chain must resolve aliases into the shadow"
         );
     }
@@ -15023,15 +15029,15 @@ mod tests {
             serde_json::from_slice(&std::fs::read(config).unwrap()).unwrap();
         assert_eq!(
             value["compilerOptions"]["baseUrl"].as_str(),
-            Some(expected_base_url.to_string_lossy().as_ref())
+            Some(posix_config_path(expected_base_url).as_str())
         );
         assert_eq!(
             value["compilerOptions"]["paths"][format!("@{scope}-local/*")][0].as_str(),
-            Some(expected_local_target.to_string_lossy().as_ref())
+            Some(posix_config_path(expected_local_target).as_str())
         );
         assert_eq!(
             value["compilerOptions"]["paths"][format!("@{scope}-external/*")][0].as_str(),
-            Some(expected_external_target.to_string_lossy().as_ref())
+            Some(posix_config_path(expected_external_target).as_str())
         );
         assert_eq!(
             value["compilerOptions"]["paths"][format!("@{scope}-absolute/*")][0].as_str(),
@@ -15187,17 +15193,13 @@ mod tests {
         let canonical_external_config = external_config.canonicalize().unwrap();
         assert_eq!(
             json["extends"].as_str(),
-            Some(canonical_external_config.to_string_lossy().as_ref()),
+            Some(posix_config_path(&canonical_external_config).as_str()),
             "an external relative edge must remain valid after the leaf moves into a tempdir"
         );
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&copied);
         assert_eq!(
             paths["@shared/*"][0],
-            shared
-                .canonicalize()
-                .unwrap()
-                .join("src/*")
-                .to_string_lossy(),
+            posix_config_path(shared.canonicalize().unwrap().join("src/*")),
             "the rewritten absolute extends path must remain readable"
         );
         assert!(
@@ -15249,13 +15251,13 @@ mod tests {
         assert_eq!(extends[1].as_str(), Some("./config/base-url.json"));
         assert_eq!(
             extends[2].as_str(),
-            Some(external.canonicalize().unwrap().to_string_lossy().as_ref()),
+            Some(posix_config_path(external.canonicalize().unwrap()).as_str()),
             "only the external member of an extends array is rewritten"
         );
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&leaf);
         assert_eq!(
             paths["@merged/*"][0],
-            shadow.join("later-base/feature/*").to_string_lossy(),
+            posix_config_path(shadow.join("later-base/feature/*")),
             "later-parent baseUrl must re-anchor an earlier-parent paths table, matching esbuild"
         );
     }
@@ -15303,7 +15305,7 @@ mod tests {
             zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&shadow.join("tsconfig.json"));
         assert_eq!(
             paths["@linked/*"][0],
-            shadow.join("src/*").to_string_lossy()
+            posix_config_path(shadow.join("src/*"))
         );
     }
 
@@ -15340,22 +15342,17 @@ mod tests {
         assert_eq!(
             json["extends"].as_str(),
             Some(
-                workspace
-                    .join("tsconfig.json")
-                    .canonicalize()
-                    .unwrap()
-                    .to_string_lossy()
-                    .as_ref()
+                posix_config_path(workspace.join("tsconfig.json").canonicalize().unwrap()).as_str()
             )
         );
         assert_eq!(
             json["compilerOptions"]["baseUrl"].as_str(),
-            Some(shadow.join("src").to_string_lossy().as_ref()),
+            Some(posix_config_path(shadow.join("src")).as_str()),
             "an ancestor baseUrl pointing into the project must be rebased into the shadow"
         );
         assert_eq!(
             json["compilerOptions"]["paths"]["@ancestor/*"][0].as_str(),
-            Some(shadow.join("src/*").to_string_lossy().as_ref())
+            Some(posix_config_path(shadow.join("src/*")).as_str())
         );
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&boundary);
         assert!(paths.contains_key("@ancestor/*"), "{paths:?}");
@@ -15402,23 +15399,17 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&leaf).unwrap()).unwrap();
         assert_eq!(
             json["extends"].as_str(),
-            Some(
-                package_config
-                    .canonicalize()
-                    .unwrap()
-                    .to_string_lossy()
-                    .as_ref()
-            ),
+            Some(posix_config_path(package_config.canonicalize().unwrap()).as_str()),
             "a hoisted package config must not depend on tempdir ancestor node_modules"
         );
         assert_eq!(
             json["compilerOptions"]["baseUrl"].as_str(),
-            Some(shadow.to_string_lossy().as_ref())
+            Some(posix_config_path(&shadow).as_str())
         );
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&leaf);
         assert_eq!(
             paths["@hoisted/*"][0],
-            shadow.join("src/*").to_string_lossy()
+            posix_config_path(shadow.join("src/*"))
         );
     }
 
@@ -15536,7 +15527,7 @@ mod tests {
             &shadow._tempdir.path().join("tsconfig.json"),
         );
         assert!(
-            paths["@/*"][0].starts_with(shadow._tempdir.path().to_string_lossy().as_ref()),
+            paths["@/*"][0].starts_with(&posix_config_path(shadow._tempdir.path())),
             "canonical scanner paths must still select the linked root's shadow config: {paths:?}"
         );
     }
@@ -16916,17 +16907,17 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&staged_config).unwrap()).unwrap();
         assert_eq!(
             json["extends"].as_str(),
-            Some(external.canonicalize().unwrap().to_string_lossy().as_ref())
+            Some(posix_config_path(external.canonicalize().unwrap()).as_str())
         );
         assert_eq!(
             json["compilerOptions"]["baseUrl"].as_str(),
-            Some(stage.root.to_string_lossy().as_ref()),
+            Some(posix_config_path(&stage.root).as_str()),
             "an external parent baseUrl that points into the project must be rebased"
         );
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&staged_config);
         assert_eq!(
             paths["@project/*"][0],
-            stage.root.join("src/*").to_string_lossy(),
+            posix_config_path(stage.root.join("src/*")),
             "external-parent aliases back into the project must stay inside the stage"
         );
         assert!(
@@ -16979,17 +16970,17 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&nested).unwrap()).unwrap();
         assert_eq!(
             json["extends"].as_str(),
-            Some(external.canonicalize().unwrap().to_string_lossy().as_ref()),
+            Some(posix_config_path(external.canonicalize().unwrap()).as_str()),
             "every transitive module config must be rewritten, not only entry/worker configs"
         );
         assert_eq!(
             json["compilerOptions"]["baseUrl"].as_str(),
-            Some(stage.root.join("src/feature").to_string_lossy().as_ref())
+            Some(posix_config_path(stage.root.join("src/feature")).as_str())
         );
         let paths = zfb_plugin_resolver::read_tsconfig_paths_file_into_map(&nested);
         assert_eq!(
             paths["@feature/*"][0],
-            stage.root.join("src/feature/*").to_string_lossy()
+            posix_config_path(stage.root.join("src/feature/*"))
         );
     }
 
@@ -18483,7 +18474,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             leaf_json["extends"].as_str(),
-            Some(real_package_config.to_string_lossy().as_ref()),
+            Some(posix_config_path(&real_package_config).as_str()),
             "the leaf's rewritten extends must point at the canonical real package config, \
              not a staged spelling under the stage's node_modules: {leaf_json:?}"
         );
@@ -19126,7 +19117,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             leaf_json["extends"].as_str(),
-            Some(real_package_config.to_string_lossy().as_ref()),
+            Some(posix_config_path(&real_package_config).as_str()),
             "the leaf's rewritten extends must point at the canonical real package config, \
              not a staged spelling under the shadow's node_modules: {leaf_json:?}"
         );

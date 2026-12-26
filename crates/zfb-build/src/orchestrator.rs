@@ -698,6 +698,9 @@ pub fn relative_to_project(message: &str, project_root: &Path) -> String {
     }
     let mut spelled: Vec<String> = Vec::new();
     for root in roots {
+        let ordinary = zfb_types::ordinary_disk_path(&root);
+        spelled.push(ordinary.to_string_lossy().into_owned());
+        spelled.push(zfb_types::ordinary_posix_path_string(&ordinary));
         let root = root.to_string_lossy().into_owned();
         // Windows canonical paths carry `\\?\`; messages usually print the
         // same path without it.

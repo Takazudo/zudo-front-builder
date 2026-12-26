@@ -357,11 +357,11 @@ pub(crate) fn explicit_source_errors(explicit_sources: &[(String, PathBuf)]) -> 
             Ok(true) => {}
             Ok(false) => errors.push(format!(
                 "--source glob {authored:?} matched zero files (resolved as {})",
-                absolute.display()
+                zfb_types::ordinary_posix_path_string(absolute)
             )),
             Err(error) => errors.push(format!(
                 "invalid --source glob {authored:?} (resolved as {}): {error:#}",
-                absolute.display()
+                zfb_types::ordinary_posix_path_string(absolute)
             )),
         }
     }
@@ -376,6 +376,8 @@ fn contains_glob_meta(component: &std::ffi::OsStr) -> bool {
 }
 
 fn source_glob_matches_file(pattern: &Path) -> Result<bool> {
+    let ordinary_pattern = zfb_types::ordinary_disk_path(pattern);
+    let pattern = ordinary_pattern.as_path();
     let components = pattern.components().collect::<Vec<_>>();
     let wildcard_at = components
         .iter()

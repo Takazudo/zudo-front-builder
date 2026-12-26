@@ -4203,6 +4203,10 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
+    fn ordinary_canonical(path: &std::path::Path) -> std::path::PathBuf {
+        zfb_types::ordinary_disk_path(&path.canonicalize().expect("canonical path"))
+    }
+
     #[test]
     fn known_keys_come_from_the_structs() {
         let top = struct_field_names::<Config>();
@@ -7528,8 +7532,10 @@ mod tests {
         let parsed_path = parsed
             .to_file_path()
             .expect("file:// URL should round-trip to a path");
-        let canonical_plugin = plugin_path.canonicalize().unwrap();
-        assert_eq!(parsed_path, canonical_plugin);
+        assert_eq!(
+            zfb_types::ordinary_disk_path(&parsed_path),
+            ordinary_canonical(&plugin_path)
+        );
     }
 
     #[tokio::test]
@@ -7657,17 +7663,18 @@ mod tests {
             .unwrap();
 
         let project = TempDir::new().unwrap();
-        let plugin_path_str = plugin_path.canonicalize().unwrap();
-        let plugin_path_str = plugin_path_str.to_str().unwrap();
+        let plugin_path_abs = ordinary_canonical(&plugin_path);
+        let plugin_path_str = plugin_path_abs.to_str().unwrap();
         // The path must be absolute for this branch — assert that
-        // before serialising it into JSON.
+        // before serialising it into JSON. Windows drive paths are
+        // absolute without a leading `/`.
         assert!(
-            plugin_path_str.starts_with('/'),
-            "test setup expects POSIX-absolute path, got {plugin_path_str}"
+            zfb_types::authored_path_is_absolute(plugin_path_str),
+            "test setup expects an absolute path, got {plugin_path_str}"
         );
         let json = format!(
-            r#"{{ "plugins": [ {{ "name": "{}" }} ] }}"#,
-            plugin_path_str
+            r#"{{ "plugins": [ {{ "name": {} }} ] }}"#,
+            serde_json::to_string(plugin_path_str).unwrap()
         );
         tokio::fs::write(project.path().join("zfb.config.json"), json)
             .await
@@ -7685,7 +7692,10 @@ mod tests {
         let parsed_path = parsed
             .to_file_path()
             .expect("file:// URL should round-trip");
-        assert_eq!(parsed_path, plugin_path.canonicalize().unwrap());
+        assert_eq!(
+            zfb_types::ordinary_disk_path(&parsed_path),
+            ordinary_canonical(&plugin_path)
+        );
     }
 
     // Slim-build-only: the default-features path (direct-v8) never calls
@@ -9355,7 +9365,10 @@ mod tests {
         // Verify the resolved URL actually points at our plugin file.
         let parsed = url::Url::parse(resolved).expect("valid url");
         let parsed_path = parsed.to_file_path().expect("file:// URL round-trips");
-        assert_eq!(parsed_path, plugin_path.canonicalize().unwrap());
+        assert_eq!(
+            zfb_types::ordinary_disk_path(&parsed_path),
+            ordinary_canonical(&plugin_path)
+        );
     }
 
     /// Error message for an unresolvable preset-contributed plugin names the

@@ -123,6 +123,15 @@ pub fn resolve_css_imports(entry: &Path, project_root: &Path) -> Vec<PathBuf> {
 /// (`@scope/pkg`, `pkg/sub.css`) resolve against the nearest `node_modules`
 /// walking up from the importer. Bare packages use the package's
 /// `package.json` `style`/`exports`/`main` CSS entry, then `index.css`.
+fn missing_relative_css_display(importer_dir: &Path, spec: &str, project_root: &Path) -> String {
+    let dir = zfb_types::project_relative_posix_string(importer_dir, project_root);
+    if dir == "." {
+        spec.replace('\\', "/")
+    } else {
+        format!("{dir}/{}", spec.replace('\\', "/"))
+    }
+}
+
 fn resolve_one(
     importer_real: &Path,
     spec: &str,
@@ -132,8 +141,13 @@ fn resolve_one(
 
     if is_relative_specifier(spec) {
         let candidate = importer_dir.join(spec);
-        let path = file_or_css_index(&candidate)
-            .ok_or(ImportResolutionError::RelativePathMissing(candidate))?;
+        let path = file_or_css_index(&candidate).ok_or_else(|| {
+            ImportResolutionError::RelativePathMissing(missing_relative_css_display(
+                importer_dir,
+                spec,
+                project_root,
+            ))
+        })?;
         return Ok(ResolvedCssImport {
             path,
             package_manifest: None,
@@ -154,7 +168,7 @@ struct ResolvedCssImport {
 #[derive(Debug, thiserror::Error)]
 enum ImportResolutionError {
     #[error("relative CSS file {0:?} does not exist")]
-    RelativePathMissing(PathBuf),
+    RelativePathMissing(String),
     #[error(transparent)]
     Package(#[from] PackageResolutionError),
 }
@@ -433,7 +447,7 @@ pub fn bundle_authored_css_with_assets(
 enum AuthoredCssSourceError {
     #[error("failed to resolve authored CSS import {specifier:?} from {origin}: {reason}")]
     Resolve {
-        origin: PathBuf,
+        origin: String,
         specifier: String,
         reason: String,
     },
@@ -612,7 +626,10 @@ impl SourceProvider for AuthoredCssSourceProvider<'_> {
         let resolved =
             resolve_one(originating_file, specifier, self.project_root).map_err(|error| {
                 AuthoredCssSourceError::Resolve {
-                    origin: originating_file.to_path_buf(),
+                    origin: zfb_types::project_relative_posix_string(
+                        originating_file,
+                        self.project_root,
+                    ),
                     specifier: specifier.to_string(),
                     reason: error.to_string(),
                 }
