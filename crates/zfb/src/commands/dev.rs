@@ -3281,10 +3281,13 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let rewrite_prewarm_for_outcome = Arc::clone(&rewrite_prewarm_slot);
     let on_outcome = move |outcome: &BuildOutcome| {
         let mut events = outcome_to_events(outcome);
-        // #5350: while the bundle imports a module stub, open tabs keep
-        // their page under the error overlay, as for a failed tick, instead
-        // of reloading into the error.
-        if !zfb_build::bundler::live_module_stub_errors().is_empty() {
+        // #5350, #5381: while the bundle imports a module stub or a route
+        // page stands in for an error module, open tabs keep their page
+        // under the error overlay, as for a failed tick, instead of
+        // reloading into the error.
+        if !zfb_build::bundler::live_module_stub_errors().is_empty()
+            || !zfb_build::bundler::live_page_error_module_errors().is_empty()
+        {
             events.retain(|event| !matches!(event, ReloadEvent::Page));
         }
         // Issue #2004 — a cold-bootstrap recovery (#1809) republished the
