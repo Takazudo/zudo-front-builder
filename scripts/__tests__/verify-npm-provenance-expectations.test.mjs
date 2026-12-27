@@ -5,7 +5,7 @@ import { PUBLISHED_PACKAGES } from "../retire-next-dist-tag.mjs";
 // and exits 0; a missing version fails with E404.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prependPath, writeWin32CmdShim } from "../win32-cli.mjs";
@@ -288,30 +288,34 @@ describe("CLI exit codes", () => {
   );
   const run = (tsv) => {
     const dir = mkdtempSync(join(tmpdir(), "receipts-"));
-    const file = join(dir, "r.tsv");
-    writeFileSync(file, tsv);
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "npm"), "#!/bin/sh\necho 'npm error code E404' >&2\nexit 1\n", {
-      mode: 0o755,
-    });
-    writeFileSync(
-      join(bin, "gh"),
-      `#!/bin/sh\necho '{"truncated":false,"tree":[{"path":"packages/zfb-slugify/package.json","type":"blob"}]}'\n`,
-      { mode: 0o755 },
-    );
-    writeWin32CmdShim(bin, "npm");
-    writeWin32CmdShim(bin, "gh");
-    return spawnSync(process.execPath, [script, "--expectations", file], {
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: prependPath(bin),
-        ZFB_RELEASE_SOURCE_COMMIT: "a".repeat(40),
-        ZFB_RELEASE_VERSION: "1.0.0",
-        NPM_PROVENANCE_VERIFY_ATTEMPTS: "1",
-      },
-    });
+    try {
+      const file = join(dir, "r.tsv");
+      writeFileSync(file, tsv);
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(bin, "npm"), "#!/bin/sh\necho 'npm error code E404' >&2\nexit 1\n", {
+        mode: 0o755,
+      });
+      writeFileSync(
+        join(bin, "gh"),
+        `#!/bin/sh\necho '{"truncated":false,"tree":[{"path":"packages/zfb-slugify/package.json","type":"blob"}]}'\n`,
+        { mode: 0o755 },
+      );
+      writeWin32CmdShim(bin, "npm");
+      writeWin32CmdShim(bin, "gh");
+      return spawnSync(process.execPath, [script, "--expectations", file], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: prependPath(bin),
+          ZFB_RELEASE_SOURCE_COMMIT: "a".repeat(40),
+          ZFB_RELEASE_VERSION: "1.0.0",
+          NPM_PROVENANCE_VERIFY_ATTEMPTS: "1",
+        },
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   };
 
   it("exits 3 when only processing rows are unresolved", () => {
