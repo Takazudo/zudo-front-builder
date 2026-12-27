@@ -1328,6 +1328,12 @@ impl Watcher {
                 continue;
             }
 
+            // Record only this path. The parent watch is non-recursive, and
+            // an exact file whose parent is the project root or an ancestor
+            // (tsconfig lookup) would otherwise walk that whole ancestor,
+            // including a home directory or a package store.
+            remember_existing_file(path, &self.known_files);
+
             let mut aliases: BTreeSet<PathBuf> = watch_aliases(parent).collect();
             for registered in self.dependency_dir_registrations.values() {
                 if !registered.is_disjoint(&aliases) {
@@ -1384,7 +1390,6 @@ impl Watcher {
                 self.dependency_dir_registrations
                     .insert(parent.to_path_buf(), aliases.iter().cloned().collect());
                 self.watched_dependency_dirs.extend(aliases);
-                remember_existing_files(parent, &self.known_files);
                 debug!(path = %parent.display(), "watching dynamic dependency parent");
                 newly_watched.push(parent.to_path_buf());
             }
@@ -1999,13 +2004,23 @@ fn remember_existing_dirs(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdentit
     }
 }
 
+/// Record one existing file so a later `Created` for the same identity
+/// can be rewritten to `Modified`. Directories are ignored.
+fn remember_existing_file(path: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) {
+    if let Some(identity) = file_identity(path) {
+        lock_ignoring_poison(known).insert(canonical_identity(path), identity);
+    }
+}
+
 /// Record every file under `root`, including `root` itself when it is a
 /// file, so a later `Created` for one of those identities can be rewritten
-/// to `Modified`. Symlink directories are not followed: the watch does not
-/// descend through them either.
+/// to `Modified`. Used for recursive watch roots only: a non-recursive
+/// parent watch must call [`remember_existing_file`] instead, because this
+/// walk follows every subdirectory. Symlink directories are not followed:
+/// the watch does not descend through them either.
 fn remember_existing_files(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) {
-    if let Some(identity) = file_identity(root) {
-        lock_ignoring_poison(known).insert(canonical_identity(root), identity);
+    if file_identity(root).is_some() {
+        remember_existing_file(root, known);
         return;
     }
     let mut stack = vec![root.to_path_buf()];
@@ -2020,9 +2035,7 @@ fn remember_existing_files(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdenti
             if file_type.is_dir() && !file_type.is_symlink() {
                 stack.push(entry.path());
             } else if file_type.is_file() || file_type.is_symlink() {
-                if let Some(identity) = file_identity(&entry.path()) {
-                    lock_ignoring_poison(known).insert(canonical_identity(&entry.path()), identity);
-                }
+                remember_existing_file(&entry.path(), known);
             }
         }
     }

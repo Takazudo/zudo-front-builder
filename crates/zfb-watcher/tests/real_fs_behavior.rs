@@ -156,6 +156,76 @@ async fn modify_of_preexisting_file_after_handshake_is_delivered_poll_backend() 
     modify_of_preexisting_file_after_handshake_with(common::poll_backend()).await;
 }
 
+/// #5410: an exact-file watch records the file itself. Overwriting that
+/// pre-existing file must report `Modified`, including when the parent is
+/// not a recursive watch root.
+async fn modify_of_preexisting_exact_file_after_handshake_with(backend: WatchBackend) {
+    let tmp = tempdir().expect("tempdir");
+    let root = tmp.path().canonicalize().expect("canonicalize root");
+    let target = root.join("exact_edit_me.md");
+    fs::write(&target, b"# v1\n").expect("create before watch");
+
+    fs::File::options()
+        .write(true)
+        .open(&target)
+        .expect("open for backdate")
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(2))
+        .expect("backdate mtime");
+
+    let (_watcher, mut rx) = Watcher::start_with_options(
+        &root,
+        std::iter::empty::<&Path>(),
+        std::iter::empty::<&Path>(),
+        WatchOptions::default()
+            .with_backend(backend)
+            .with_exact_files([target.clone()]),
+    )
+    .expect("start");
+    let marker = target.clone();
+    let live = zfb_test_utils::watcher_live_handshake(
+        zfb_test_utils::HandshakeOpts::new(Duration::from_secs(10)),
+        move |idx| {
+            fs::write(&marker, format!("# warmup-{idx}\n")).expect("write marker");
+        },
+        || rx.try_recv().is_ok(),
+    )
+    .await;
+    assert!(
+        live.live,
+        "exact-file watcher never delivered a warmup event within {:?} ({} markers written)",
+        live.elapsed, live.markers_written,
+    );
+    while rx.try_recv().is_ok() {}
+
+    fs::write(&target, b"# v2\n").expect("overwrite");
+    fs::File::options()
+        .write(true)
+        .open(&target)
+        .expect("open for overwrite mtime")
+        .set_modified(std::time::SystemTime::now() + Duration::from_secs(2))
+        .expect("bump overwrite mtime");
+
+    let change = wait_for(&mut rx, &target, Duration::from_secs(5)).await;
+    let change =
+        change.expect("modify of a pre-existing exact file must be delivered after handshake");
+    assert_eq!(
+        change.kind,
+        ChangeKind::Modified,
+        "overwrite of an existing exact file must report Modified, got {:?}",
+        change.kind,
+    );
+}
+
+#[tokio::test]
+async fn modify_of_preexisting_exact_file_after_handshake_is_delivered() {
+    modify_of_preexisting_exact_file_after_handshake_with(WatchBackend::Native).await;
+}
+
+#[tokio::test]
+async fn modify_of_preexisting_exact_file_after_handshake_is_delivered_poll_backend() {
+    modify_of_preexisting_exact_file_after_handshake_with(common::poll_backend()).await;
+}
+
 /// #5410: deleting a pre-existing file and writing it again is a new
 /// identity, so the recreate stays `Created` and discovery still runs.
 async fn recreate_of_preexisting_file_after_handshake_with(backend: WatchBackend) {
