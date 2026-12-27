@@ -13,11 +13,12 @@ receipts before claiming anything. Resume matching work via l-release-recover. F
 destination record the last independently verified SHA, version, channel and evidence.
 If unknown or another target shares an active round, reconcile with its owner first.
 
-Fetch main and develop. Record their object IDs and authorized scope. Show
-`git log --oneline "$MAIN_SHA..$DEVELOP_SHA"` and the diff from each delivered SHA.
-Stop on extras for narrow requests. First perform A1–A3 read-only on the frozen inputs.
-With `--confirm` present the proposal and wait for explicit owner approval before **any**
-write, including reservation, remote comments, cancellation, dispatch or recovery.
+Fetch main and develop. Record their object IDs and authorized scope. Use A3's candidate.mjs
+analysis for each delivered SHA before version judgment. Review the union history
+and combined tree diff. Stop on conflicts. Bind approval and reservation to that
+tree and both frozen commits. Verify the actual merge with A3 before edits.
+Stop on extras for narrow requests. Perform A1–A3 without moving refs or editing the checkout.
+With `--confirm` present the proposal and wait for explicit owner approval before **any remote write** or checkout change, including reservation, remote comments, cancellation, dispatch or recovery.
 Always obtain major confirmation separately. Reconfirm changed proposals.
 
 Only after approval follow the A3 reservation procedure. Never use the durable

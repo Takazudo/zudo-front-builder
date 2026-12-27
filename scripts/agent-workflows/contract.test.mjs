@@ -1,3 +1,4 @@
+import { analyze, verifyMerge } from "./candidate.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -283,7 +284,7 @@ test("concurrent Git reservation, approval before push, auto-delete, immutable d
       head + ":refs/heads/release/round-test",
     );
     const reserve = join(root, "scripts/agent-workflows/reserve.mjs");
-    const proposal = { base, develop, targets: ["npm"], authorized: true, confirm: true };
+    const proposal = { base, develop, tree, targets: ["npm"], authorized: true, confirm: true };
     const claim = async () =>
       JSON.parse(
         (await promisify(execFile)(process.execPath, [reserve, "--claim", "proposal.json"])).stdout,
@@ -291,6 +292,9 @@ test("concurrent Git reservation, approval before push, auto-delete, immutable d
     put("proposal.json", proposal);
     await assert.rejects(claim(), /owner confirmation required/);
     const lock = "refs/heads/release/reservation";
+    assert.equal(git("ls-remote", "origin", lock), "");
+    put("proposal.json", { ...proposal, confirmed: true, tree: base });
+    await assert.rejects(claim(), /approved tree required/);
     assert.equal(git("ls-remote", "origin", lock), "");
     put("proposal.json", { ...proposal, confirmed: true });
     const results = await Promise.all([claim(), claim()]);
@@ -407,3 +411,53 @@ test("published surfaces exclude agent guides and workflows", () => {
   for (const path of readdirSync("docs/src/content", { recursive: true }))
     assert(!/(?:^|\/)(?:AGENTS|CLAUDE)\.md$/.test(path));
 });
+
+test("frozen release analysis includes breaking develop work, main divergence and conflicts", () =>
+  fixture(() => {
+    const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "Fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    const runtime = "packages/zfb-runtime/api.js";
+    function change(file, value, message) {
+      put(file, value);
+      git("add", file);
+      git("commit", "-qm", message);
+      return git("rev-parse", "HEAD");
+    }
+    const delivered = change(runtime, "old", "last delivery");
+    git("switch", "-qc", "develop");
+    const develop = change(
+      runtime,
+      "new",
+      "feat(runtime)!: remove old API\n\nBREAKING CHANGE: use new API",
+    );
+    change("later", "later", "later work");
+    git("switch", "-q", "main");
+    assert.equal(git("log", delivered + "..HEAD", "--oneline"), "");
+    assert.equal(git("diff", delivered + "..HEAD", "--", runtime), "");
+    const initial = analyze(delivered, develop, delivered);
+    assert.match(initial.history, /BREAKING CHANGE/);
+    assert.deepEqual(initial.paths, [runtime]);
+    const base = change("README.md", "unrelated", "docs: unrelated main edit");
+    const candidate = analyze(base, develop, delivered);
+    assert.match(candidate.history, /feat\(runtime\)!/);
+    assert.match(candidate.history, /unrelated main edit/);
+    assert.doesNotMatch(candidate.history, /later work|last delivery/);
+    assert.deepEqual(candidate.paths, ["README.md", runtime]);
+    assert.equal(git("show", candidate.tree + ":" + runtime), "new");
+    assert.equal(git("rev-parse", "HEAD"), base);
+    assert.equal(git("status", "--porcelain"), "");
+    git("merge", "-q", "--no-ff", "--no-edit", develop);
+    verifyMerge(base, develop, candidate.tree);
+    assert.throws(() => verifyMerge(base, develop, initial.tree));
+    const wrong = git("commit-tree", initial.tree, "-p", base, "-p", develop, "-m", "wrong result");
+    git("switch", "--detach", "-q", wrong);
+    assert.throws(() => verifyMerge(base, develop, candidate.tree), /merge differs from proposal/);
+    change(runtime, "tampered", "wrong parents");
+    assert.throws(() => verifyMerge(base, develop, candidate.tree));
+    git("switch", "-qc", "conflict", base);
+    const conflicting = change(runtime, "different", "incompatible main");
+    assert.throws(() => analyze(conflicting, develop, delivered));
+    assert.equal(git("status", "--porcelain"), "");
+  }));

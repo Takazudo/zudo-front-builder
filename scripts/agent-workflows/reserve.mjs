@@ -1,5 +1,6 @@
 // One independent reservation per origin. Only an explicit approved claim writes.
 import { execFileSync } from "node:child_process";
+import { mergeTree } from "./candidate.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -8,7 +9,7 @@ const ref = "refs/heads/release/reservation";
 const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const current = () => git("ls-remote", "--refs", "origin", ref).split(/\s/)[0];
-function claim({ base, develop, targets, authorized, confirm, confirmed }) {
+function claim({ base, develop, tree, targets, authorized, confirm, confirmed }) {
   assert(
     authorized === true && typeof confirm === "boolean" && (!confirm || confirmed === true),
     "owner confirmation required",
@@ -19,8 +20,7 @@ function claim({ base, develop, targets, authorized, confirm, confirmed }) {
       targets.every((t) => ["npm", "binaries", "docs", "showcase"].includes(t)),
     "invalid destinations",
   );
-  for (const sha of [base, develop])
-    assert(/^[0-9a-f]{40}$/.test(sha) && git("rev-parse", sha + "^{commit}") === sha);
+  assert.equal(mergeTree(base, develop), tree, "approved tree required");
   const existing = current();
   if (existing) return { claimed: false, reservation: existing };
   for (const [branch, sha] of Object.entries({ main: base, develop })) {
@@ -31,7 +31,7 @@ function claim({ base, develop, targets, authorized, confirm, confirmed }) {
     );
   }
   // An unrelated root with a unique nonce cannot fast-forward another claimant.
-  const message = JSON.stringify({ base, develop, targets, id: randomUUID() });
+  const message = JSON.stringify({ base, develop, tree, targets, id: randomUUID() });
   const oid = git("commit-tree", git("rev-parse", base + "^{tree}"), "-m", message);
   try {
     git("push", "origin", oid + ":" + ref);

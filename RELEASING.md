@@ -168,7 +168,8 @@ against the last verified delivery of each destination. Check for an existing
 
 ### A2. Version judgment
 
-Read the current version from `packages/zfb/package.json` (the source of truth; the workspace root
+First compute the frozen candidate in A3. Read the current version with
+`git show "$CANDIDATE_TREE:packages/zfb/package.json"` (the source of truth; the workspace root
 stays `0.0.0`). Each rule sets **which component bumps** and **which channel** the result lands on:
 `-next.N` publishes to npm `next`; a stable version publishes to `latest`, which `npm i`,
 `brew install` and `install.sh` resolve.
@@ -204,15 +205,24 @@ a batch smells like it needs a soak.
 git fetch --tags origin
 git tag -l 'v*' --sort=-v:refname | head -1                                    # normal base
 git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1  # promotion base
-git log <base>..HEAD --oneline
+# Resolve verified delivery tags to commits. Repeat for each destination.
+node scripts/agent-workflows/candidate.mjs analyze "$MAIN_SHA" "$DEVELOP_SHA" "$DELIVERED_SHA"
 ```
 
-- Base is the latest `v*` tag; for a **promotion** to stable it is the latest **stable** tag (match
-  stable tags positively; some `grep` replacements reject a bare `-` pattern). The breaking-change
-  scan uses the same base.
-- **Zero-commit guard:** an empty range is nothing to release — stop and show
-  `git rev-parse <base> HEAD`. A promotion with no new commits since the prerelease is legitimate
-  because its base is the last stable.
+Use a complete history checkout and Git 2.38 or later. Freeze both fetched tips before
+analysis. For npm use the latest verified delivered version, or the latest verified stable
+delivery for promotion. Verify the tag and peeled commit against delivery receipts.
+Stop on uncertain baselines, merge conflicts, missing history or command failure.
+The helper computes local Git objects only. No branch, index, worktree or remote changes
+are needed for this proposal.
+
+- Record the returned `tree` as `CANDIDATE_TREE`. Review `history`, the union of commits
+  reachable from either frozen tip excluding the delivered history, including full
+  message bodies for breaking changes. Use this and the combined diff for A2 and all
+  lane decisions. Check for unauthorized extras on both sides. Ignore later branch tips.
+- **Zero-commit guard:** an empty union means no new commits for that destination.
+  Stop on inconsistent evidence (empty history but changed paths). A promotion can
+  still have changes relative to the last stable release.
 - Categorize by prefix: Breaking Changes, Features (`feat:`), Bug Fixes (`fix:`), Other Changes.
 
 Then classify every user-facing change into the five package lanes. The lane list lives in
@@ -233,7 +243,7 @@ Then classify every user-facing change into the five package lanes. The lane lis
   package gets no page, and the release body says "No package-specific changes" for it. Never copy
   another package's narrative into a lane.
 - To decide a lane, also read the diff of its owned paths since the base, not only commit
-  subjects: `git diff --stat <base>..HEAD -- <paths>`. An empty diff on a wrong path looks like
+  subjects: `git diff "$DELIVERED_SHA" "$CANDIDATE_TREE" -- <paths>`. An empty diff on a wrong path looks like
   "unchanged", so use these paths:
 
   | Lane | Paths |
@@ -248,12 +258,12 @@ Then classify every user-facing change into the five package lanes. The lane lis
   page anyway, and say in it why the release exists. `create`, `notes` and the release
   coordinator all refuse a release with no page.
 
-Print the proposal (current → new version, categorized commits, the five lane decisions).
+Print both tip SHAs, each delivered SHA, candidate tree, current → new version, categorized commits and all five lane decisions.
 
 With `--confirm`, wait here for explicit approval before any write. Obtain separate major
 approval when needed. Recheck authority, destination list, SHAs and existing rounds.
 For an approved new round only, prepare a private JSON proposal with `base` (main SHA),
-`develop` (SHA), `targets` (array drawn from npm, binaries, docs, showcase),
+`develop` (SHA), `tree` (approved candidate tree SHA), `targets` (array drawn from npm, binaries, docs, showcase),
 `authorized: true`, `confirm` (boolean reflecting the invocation) and `confirmed: true`
 only after required confirmation. Run from the verified repository:
 
@@ -265,7 +275,16 @@ Proceed only on `claimed: true`. Save the returned reservation SHA. Otherwise st
 read the existing remote reservation commit and reconcile ownership. The independent
 `release/reservation` branch must survive PR auto-deletion. Never merge or repurpose it.
 Create a separate `release/round-<id>` from the approved main SHA. Merge only the frozen
-develop SHA with `git merge --no-ff "$DEVELOP_SHA"`, then `pnpm install --frozen-lockfile`.
+develop SHA and check the actual result before installing or editing:
+
+```sh
+git merge --no-ff "$DEVELOP_SHA" &&
+  node scripts/agent-workflows/candidate.mjs verify "$MAIN_SHA" "$DEVELOP_SHA" "$CANDIDATE_TREE"
+```
+
+Stop on conflict, wrong parents, dirty checkout or different tree. Reanalyze and
+obtain fresh approval before proceeding with any changed candidate. After verification
+run `pnpm install --frozen-lockfile`.
 Re-audit the result before edits. Keep the reservation through verified delivery and
 back-sync per l-release. A changed proposal requires renewed approval.
 
