@@ -1444,6 +1444,38 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
     },
   );
 
+  it("a navigation started by the abort listener wins over prevented Back (#5387)", async () => {
+    const fetchMock = fetchFragmentPages();
+    await seedFragmentThenB(fetchMock);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(htmlResponse(pageHtml("Winner", '<p id="winner">Winner</p>')));
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    let winner: Promise<void> | undefined;
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener(
+      "zfb:navigation-aborted",
+      () => {
+        winner = navigate("/winner");
+      },
+      { once: true },
+    );
+
+    traverseTo("/frag-a#section", null);
+    const { assigned, replaced } = captureLoads();
+    await drainHappyDom();
+    expect(winner).toBeDefined();
+    await winner;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(location.pathname).toBe("/winner");
+    expect(document.title).toBe("Winner");
+    expect(document.querySelector("#winner")).not.toBeNull();
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("Back from a soft-navigated page to a browser-created A#fragment entry restores A", async () => {
     const fetchMock = fetchFragmentPages();
     await seedFragmentThenB(fetchMock);

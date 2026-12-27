@@ -766,7 +766,7 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
       expect(requests).toEqual(
         failure === "prevented preparation" ? ["document"] : ["fetch", "document"],
       );
-      if (hash) await expect(page.locator("#frag-target")).toBeVisible();
+      if (hash) await waitForFragmentSettled(page);
 
       await page.goForward({ waitUntil: "commit" });
       await expect(page).toHaveURL(b);
@@ -777,3 +777,46 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
     });
   }
 }
+
+test("#5387 a navigation started by the abort listener wins over prevented Back", async ({
+  page,
+}) => {
+  await page.goto("/frag-a.html#frag-target");
+  await waitForInitialLoad(page);
+  await waitForFragmentSettled(page);
+  const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
+  await softNavTo(page, "#to-frag-b");
+  await expectFragmentPageB(page);
+  const before = await seqNow(page);
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() || new URL(request.url()).pathname === "/frag-a.html") {
+      requests.push(request.url());
+    }
+  });
+  await page.evaluate(async () => {
+    const { navigate } = await import("/dist/client-router/router.js");
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener(
+      "zfb:navigation-aborted",
+      () => {
+        void navigate("/list.html?page=2");
+      },
+      { once: true },
+    );
+  });
+  await page.goBack({ waitUntil: "commit" });
+  await waitForNavDone(page, before);
+  await expectListPage(page, 2);
+  await expect(page).toHaveTitle("List page 2");
+  await expect(page.locator("#page")).toBeVisible();
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original);
+  expect(await eventNamesSince(page, before)).toEqual([
+    "zfb:before-preparation",
+    "zfb:navigation-aborted",
+    ...FULL_SWAP,
+  ]);
+  expect(requests).toEqual([]);
+});
