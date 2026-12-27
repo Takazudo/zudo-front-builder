@@ -996,8 +996,10 @@ async function transition(
     if (currentNavigation === mostRecentNavigation) mostRecentNavigation = undefined;
     notifyNavigationAborted(currentNavigation);
     if (!prepEvent.signal.aborted && !submittedRequestUnusable) {
-      // not aborted -> delegate to browser
-      location.href = to.href;
+      // Traversal already moved the address. Assigning the same fragment can
+      // fire another popstate in the old document and repeat preparation.
+      if (navigationType === "traverse" && to.href === location.href) location.reload();
+      else location.href = to.href;
     }
     // and / or exit
     return;
