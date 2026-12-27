@@ -1444,37 +1444,83 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
     },
   );
 
-  it("a navigation started by the abort listener wins over prevented Back (#5387)", async () => {
-    const fetchMock = fetchFragmentPages();
-    await seedFragmentThenB(fetchMock);
-    fetchMock.mockClear();
-    fetchMock.mockResolvedValueOnce(htmlResponse(pageHtml("Winner", '<p id="winner">Winner</p>')));
-    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
-    let winner: Promise<void> | undefined;
-    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
-      once: true,
-    });
-    document.addEventListener(
-      "zfb:navigation-aborted",
-      () => {
-        winner = navigate("/winner");
-      },
-      { once: true },
-    );
+  it.each(["animate", "swap"])(
+    "a navigation started by the abort listener wins over prevented Back (fallback=%s, #5387)",
+    async (mode) => {
+      const fetchMock = fetchFragmentPages();
+      await seedFragmentThenB(fetchMock);
+      fetchMock.mockClear();
+      const fallback = document.createElement("meta");
+      fallback.name = "zfb-view-transitions-fallback";
+      fallback.content = mode;
+      document.head.appendChild(fallback);
+      fetchMock.mockResolvedValueOnce(
+        htmlResponse(pageHtml("Winner", '<p id="winner">Winner</p>')),
+      );
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      let winner: Promise<void> | undefined;
+      document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+        once: true,
+      });
+      document.addEventListener(
+        "zfb:navigation-aborted",
+        () => {
+          winner = navigate("/winner");
+        },
+        { once: true },
+      );
 
-    traverseTo("/frag-a#section", null);
-    const { assigned, replaced } = captureLoads();
-    await drainHappyDom();
-    expect(winner).toBeDefined();
-    await winner;
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(location.pathname).toBe("/winner");
-    expect(document.title).toBe("Winner");
-    expect(document.querySelector("#winner")).not.toBeNull();
-    expect(assigned).toEqual([]);
-    expect(replaced).toEqual([]);
-    expect(reload).not.toHaveBeenCalled();
-  });
+      traverseTo("/frag-a#section", null);
+      const { assigned, replaced } = captureLoads();
+      await drainHappyDom();
+      expect(winner).toBeDefined();
+      await winner;
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(location.pathname).toBe("/winner");
+      expect(document.title).toBe("Winner");
+      expect(document.querySelector("#winner")).not.toBeNull();
+      expect(assigned).toEqual([]);
+      expect(replaced).toEqual([]);
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
+
+  for (const historyMode of ["push", "replace"] as const) {
+    it.each(["indexed", "null"])(
+      `abort listener's hard ${historyMode} wins over prevented Back to %s state (#5387)`,
+      async (entry) => {
+        const fetchMock = fetchFragmentPages();
+        const b = await seedFragmentThenB(fetchMock);
+        fetchMock.mockClear();
+        expect(supportsViewTransitions).toBe(false);
+        const fallback = document.createElement("meta");
+        fallback.name = "zfb-view-transitions-fallback";
+        fallback.content = "none";
+        document.head.appendChild(fallback);
+
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+          once: true,
+        });
+        document.addEventListener(
+          "zfb:navigation-aborted",
+          () => {
+            void navigate("/winner", { history: historyMode });
+          },
+          { once: true },
+        );
+
+        traverseTo("/frag-a#section", entry === "null" ? null : { ...b, index: b.index - 1 });
+        const { assigned, replaced } = captureLoads();
+        await drainHappyDom();
+        const winner = new URL("/winner", location.href).href;
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(assigned).toEqual(historyMode === "push" ? [winner] : []);
+        expect(replaced).toEqual(historyMode === "replace" ? [winner] : []);
+        expect(reload).not.toHaveBeenCalled();
+      },
+    );
+  }
 
   it("Back from a soft-navigated page to a browser-created A#fragment entry restores A", async () => {
     const fetchMock = fetchFragmentPages();
