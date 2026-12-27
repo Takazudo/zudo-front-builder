@@ -1038,7 +1038,7 @@ impl Watcher {
                 continue;
             }
             remember_existing_dirs(&full, &known_dirs);
-            remember_existing_files(&full, &known_files);
+            remember_existing_files(&full, &known_files, &boot_known_file_walk_skips());
             if let Err(e) = notify_watcher.watch(&full, RecursiveMode::Recursive) {
                 warn!(path = %full.display(), error = %e, "failed to watch path");
             } else {
@@ -1068,7 +1068,7 @@ impl Watcher {
                 continue;
             }
             remember_existing_dirs(extra, &known_dirs);
-            remember_existing_files(extra, &known_files);
+            remember_existing_files(extra, &known_files, &boot_known_file_walk_skips());
             if let Err(e) = notify_watcher.watch(extra, RecursiveMode::Recursive) {
                 warn!(path = %extra.display(), error = %e, "failed to watch extra path");
             } else {
@@ -1180,7 +1180,7 @@ impl Watcher {
                     continue;
                 }
                 remember_existing_dirs(&target, &self.known_dirs);
-                remember_existing_files(&target, &self.known_files);
+                remember_existing_files(&target, &self.known_files, &boot_known_file_walk_skips());
                 if let Err(error) = self._notify.watch(&target, RecursiveMode::Recursive) {
                     warn!(path = %target.display(), %error, "failed to watch a boot root that appeared");
                     continue;
@@ -1222,7 +1222,7 @@ impl Watcher {
                 debug!(path = %target.display(), %error, "unwatch before boot root re-arm");
             }
             remember_existing_dirs(&target, &self.known_dirs);
-            remember_existing_files(&target, &self.known_files);
+            remember_existing_files(&target, &self.known_files, &boot_known_file_walk_skips());
             match self._notify.watch(&target, RecursiveMode::Recursive) {
                 Ok(()) => {
                     debug!(path = %target.display(), "re-armed replaced boot root");
@@ -1673,7 +1673,11 @@ impl Watcher {
                 continue;
             }
             remember_existing_dirs(&root, &self.known_dirs);
-            remember_existing_files(&root, &self.known_files);
+            let skips = {
+                let filter = lock_ignoring_poison(&self.recursive_dir_filter);
+                synced_known_file_walk_skips(&aliases, &filter)
+            };
+            remember_existing_files(&root, &self.known_files, &skips);
             match self._notify.watch(&root, RecursiveMode::Recursive) {
                 Ok(()) => {
                     debug!(path = %root.display(), "watching recursive dir root");
@@ -2012,13 +2016,59 @@ fn remember_existing_file(path: &Path, known: &Mutex<HashMap<PathBuf, DirIdentit
     }
 }
 
+/// Directory names a boot-root identity walk never enters. `node_modules`
+/// is restart-only and `.git` is not project source; walking either at
+/// watch arming can stall `zfb dev`.
+const KNOWN_FILE_WALK_ALWAYS_SKIP: &[&str] = &["node_modules", ".git"];
+
+fn boot_known_file_walk_skips() -> BTreeSet<OsString> {
+    KNOWN_FILE_WALK_ALWAYS_SKIP
+        .iter()
+        .map(OsString::from)
+        .collect()
+}
+
+/// Skip names for a synced recursive root's identity walk. Filtered CSS
+/// sibling roots also skip the watcher's skip-dir names. Package roots
+/// keep their traversal names (`dist`, `node_modules`) live, and plugin
+/// `watchDirectories` roots keep every subdirectory live, matching event
+/// delivery. `node_modules` and `.git` stay skipped even then: recording
+/// those trees is what made boot walk a package store.
+fn synced_known_file_walk_skips(
+    aliases: &BTreeSet<PathBuf>,
+    filter: &RecursiveDirFilterCore,
+) -> BTreeSet<OsString> {
+    let mut skips = boot_known_file_walk_skips();
+    let unfiltered = aliases
+        .iter()
+        .any(|alias| filter.unfiltered_roots.contains(alias));
+    if unfiltered {
+        return skips;
+    }
+    let traversal = aliases
+        .iter()
+        .any(|alias| filter.traversal_roots.contains(alias));
+    for name in &filter.skip_names {
+        if traversal && filter.traversal_names.contains(name) && name != "node_modules" {
+            continue;
+        }
+        skips.insert(name.clone());
+    }
+    skips
+}
+
 /// Record every file under `root`, including `root` itself when it is a
 /// file, so a later `Created` for one of those identities can be rewritten
 /// to `Modified`. Used for recursive watch roots only: a non-recursive
 /// parent watch must call [`remember_existing_file`] instead, because this
 /// walk follows every subdirectory. Symlink directories are not followed:
-/// the watch does not descend through them either.
-fn remember_existing_files(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) {
+/// the watch does not descend through them either. Directories named in
+/// `skip_names` are not entered.
+fn remember_existing_files(
+    root: &Path,
+    known: &Mutex<HashMap<PathBuf, DirIdentity>>,
+    skip_names: &BTreeSet<OsString>,
+) {
     if file_identity(root).is_some() {
         remember_existing_file(root, known);
         return;
@@ -2033,6 +2083,9 @@ fn remember_existing_files(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdenti
                 continue;
             };
             if file_type.is_dir() && !file_type.is_symlink() {
+                if skip_names.contains(&entry.file_name()) {
+                    continue;
+                }
                 stack.push(entry.path());
             } else if file_type.is_file() || file_type.is_symlink() {
                 remember_existing_file(&entry.path(), known);
@@ -2668,7 +2721,7 @@ mod tests {
         std::fs::create_dir_all(existing.parent().unwrap()).expect("styles");
         std::fs::write(&existing, b".v1 {}\n").expect("global.css");
         let known = Mutex::new(HashMap::new());
-        remember_existing_files(&root, &known);
+        remember_existing_files(&root, &known, &boot_known_file_walk_skips());
 
         assert_eq!(
             rewrite_known_file_created(&existing, ChangeKind::Created, &known),
@@ -2708,6 +2761,59 @@ mod tests {
             ChangeKind::Created,
             "a directory Create is not rewritten"
         );
+    }
+
+    /// Identity recording for a recursive root must not walk `node_modules`
+    /// or `.git`, and must not follow a directory symlink (including a
+    /// cycle back to the root).
+    #[test]
+    fn known_file_walk_skips_ignored_dirs_and_directory_symlinks() {
+        use super::*;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path().canonicalize().expect("canonicalize");
+        let source = root.join("styles/global.css");
+        std::fs::create_dir_all(source.parent().unwrap()).expect("styles");
+        std::fs::write(&source, b".v1 {}\n").expect("global.css");
+        let skipped = root.join("node_modules/pkg/index.js");
+        std::fs::create_dir_all(skipped.parent().unwrap()).expect("node_modules");
+        std::fs::write(&skipped, b"export {}\n").expect("package file");
+        let git_file = root.join(".git/HEAD");
+        std::fs::create_dir_all(git_file.parent().unwrap()).expect(".git");
+        std::fs::write(&git_file, b"ref: refs/heads/main\n").expect("HEAD");
+        #[cfg(unix)]
+        let outside_dir = tempfile::tempdir().expect("outside tempdir");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&root, root.join("styles/cycle")).expect("cycle symlink");
+            let outside = outside_dir.path().canonicalize().expect("outside");
+            std::fs::write(outside.join("secret.css"), b".secret {}\n").expect("secret");
+            std::os::unix::fs::symlink(&outside, root.join("styles/outside"))
+                .expect("outside symlink");
+        }
+
+        let known = Mutex::new(HashMap::new());
+        remember_existing_files(&root, &known, &boot_known_file_walk_skips());
+        let known = lock_ignoring_poison(&known);
+        assert!(
+            known.contains_key(&canonical_identity(&source)),
+            "a source file under the recursive root is recorded"
+        );
+        assert!(
+            !known.contains_key(&canonical_identity(&skipped)),
+            "node_modules is not walked for file identities"
+        );
+        assert!(
+            !known.contains_key(&canonical_identity(&git_file)),
+            ".git is not walked for file identities"
+        );
+        #[cfg(unix)]
+        {
+            let secret = outside_dir.path().join("secret.css");
+            assert!(
+                !known.contains_key(&canonical_identity(&secret)),
+                "a directory symlink is not followed"
+            );
+        }
     }
 
     use super::*;
