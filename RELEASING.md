@@ -28,6 +28,11 @@ archives and the standalone installer stay supported either way.
 
 ## Authority and stop conditions
 
+With `--confirm`, including on resume, perform Step 0 and A1–A3 read-only first.
+Present the proposal and wait for explicit approval before any write, including any
+reservation, draft cleanup, PR, comment or dispatch. Stop again at the unpublished draft.
+Major confirmation and owner-only actions retain their independent gates.
+
 A release is a production action: it merges a reviewed PR to `main`, creates a tag, publishes the source-policy active set of
 immutable npm versions and moves public channels. Only the owner authorizes one, per release.
 Development integration, a merged PR or a green CI run never implies release authorization.
@@ -150,17 +155,16 @@ on its one recommendation. Never reconstruct state from memory or an earlier ses
 
 1. Fresh checkout of `main`, clean tree (`git status --porcelain` empty), `git fetch --tags origin`.
 2. `gh` authenticated and capable (see [GitHub capability](#github-capability-check-first)).
-3. Node and pnpm per `package.json`; `pnpm install --frozen-lockfile`.
+3. Node and pnpm per `package.json`. Defer installation until after the A3 gate.
 4. At least one `v*` tag exists.
 5. Orphaned drafts: `gh release list --json isDraft,tagName --jq '.[] | select(.isDraft) |
    .tagName'`. A different version may belong to another active round. Stop until ownership
    and explicit cancellation authority are confirmed. A draft for the
    target version is handled in [A10](#a10-partial-state-and-the-draft-release).
 
-Before edits, reserve the round as in `.agents/skills/l-release/SKILL.md`.
-From fresh main create the temporary release branch and merge the recorded develop SHA
-with `git merge --no-ff "$DEVELOP_SHA"`. Never substitute the moving branch.
-Audit the combined change against the last verified delivery of each destination.
+Freeze the current main and develop object IDs and inspect the proposed combined change
+against the last verified delivery of each destination. Check for an existing
+`release/reservation` on origin and resume only verified matching work. Do not write yet.
 
 ### A2. Version judgment
 
@@ -245,6 +249,25 @@ Then classify every user-facing change into the five package lanes. The lane lis
   coordinator all refuse a release with no page.
 
 Print the proposal (current → new version, categorized commits, the five lane decisions).
+
+With `--confirm`, wait here for explicit approval before any write. Obtain separate major
+approval when needed. Recheck authority, destination list, SHAs and existing rounds.
+For an approved new round only, prepare a private JSON proposal with `base` (main SHA),
+`develop` (SHA), `targets` (array drawn from npm, binaries, docs, showcase),
+`authorized: true`, `confirm` (boolean reflecting the invocation) and `confirmed: true`
+only after required confirmation. Run from the verified repository:
+
+```sh
+node scripts/agent-workflows/reserve.mjs --claim "$PROPOSAL_JSON"
+```
+
+Proceed only on `claimed: true`. Save the returned reservation SHA. Otherwise stop,
+read the existing remote reservation commit and reconcile ownership. The independent
+`release/reservation` branch must survive PR auto-deletion. Never merge or repurpose it.
+Create a separate `release/round-<id>` from the approved main SHA. Merge only the frozen
+develop SHA with `git merge --no-ff "$DEVELOP_SHA"`, then `pnpm install --frozen-lockfile`.
+Re-audit the result before edits. Keep the reservation through verified delivery and
+back-sync per l-release. A changed proposal requires renewed approval.
 
 ### A4. Artifact reports (not a rebaseline)
 

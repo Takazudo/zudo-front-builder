@@ -111,7 +111,7 @@ export function choose(spec, metadata, third = false) {
   const tags = metadata["dist-tags"],
     latest = version(tags.latest);
   assert(
-    latest && !latest.pre.length && Object.hasOwn(metadata.versions, latest.v),
+    latest && (old.pre.length || !latest.pre.length) && Object.hasOwn(metadata.versions, latest.v),
     "Invalid latest",
   );
   let best = latest;
@@ -120,7 +120,7 @@ export function choose(spec, metadata, third = false) {
     best = versions
       .filter((t) => t.core.join(".") === old.core.join(".") && t.pre[0] === channel)
       .at(-1);
-    if (compare(latest, old) > 0)
+    if (!latest.pre.length && compare(latest, old) > 0)
       return { reason: "confirm graduation", candidate: latest.v, prerelease: best?.v };
     if (!best) return { reason: "missing line" };
     if (compare(best, old) < 0) return { reason: "ahead of registry" };

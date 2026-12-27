@@ -8,6 +8,7 @@ import {
   realpathSync,
 } from "node:fs";
 import { resolve, dirname } from "node:path";
+import { parse } from "yaml";
 import assert from "node:assert/strict";
 
 export const names = [
@@ -23,9 +24,13 @@ function read(file) {
   return readFileSync(file, "utf8");
 }
 export function check(write = false) {
+  const guides = new Set();
   for (const dir of [".", "docs", "crates", ".github"]) {
     assert.equal(read(dir + "/CLAUDE.md"), "@AGENTS.md\n");
     const source = read(dir + "/AGENTS.md");
+    const normalized = source.replace(/\s+/g, " ").trim();
+    assert(!guides.has(normalized), "duplicate guide " + dir);
+    guides.add(normalized);
     assert(
       source.length > 500 && !/@(?:\.\/)?(?:CLAUDE|AGENTS)\.md|\]\(.*CLAUDE\.md\)/i.test(source),
       dir,
@@ -34,12 +39,17 @@ export function check(write = false) {
   for (const dir of [".agents", ".claude", ".grok", ".codex"]) {
     const base = dir + "/skills";
     if (!existsSync(base)) continue;
-    for (const folder of readdirSync(base)) {
-      const path = base + "/" + folder + "/SKILL.md";
-      if (!existsSync(path)) continue;
-      const registered = readFileSync(path, "utf8").match(/^name:\s*["']?([\w-]+)/m)?.[1];
+    for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
+      if (entry.name !== "SKILL.md" || !entry.isFile()) continue;
+      const path = resolve(entry.parentPath, entry.name);
+      const front = readFileSync(path, "utf8").match(/^---\r?\n([\s\S]*?)^---\s*$/m);
+      if (!front || front.index !== 0) continue;
+      const registered = parse(front[1])?.name;
       if (names.includes(registered))
-        assert(dir !== ".codex" && registered === folder, "duplicate registration " + path);
+        assert(
+          dir !== ".codex" && path === resolve(base, registered, "SKILL.md"),
+          "duplicate registration " + path,
+        );
     }
   }
   const bodies = new Set();

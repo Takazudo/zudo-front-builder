@@ -12,7 +12,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { KNOWN_PACKAGE_DIRS } from "../release/npm-publication-policy.mjs";
+import { execFileSync, execFile } from "node:child_process";
 import { parse } from "yaml";
 import { plan, choose, apply } from "./resolve-bumps.mjs";
 import { check, names } from "./check.mjs";
@@ -49,6 +51,15 @@ test("ordinary checkout, aliases, scope, forwarding, fail closed and idempotent"
       }
     for (const d of [".agents", ".claude", ".grok"])
       cpSync(join(root, d, "skills"), join(d, "skills"), { recursive: true });
+    check();
+    const nested = read("docs/AGENTS.md");
+    put("docs/AGENTS.md", read("AGENTS.md"));
+    assert.throws(() => check(), /duplicate guide/);
+    put("docs/AGENTS.md", nested);
+    const hidden = ".codex/skills/.hidden/alias/SKILL.md";
+    put(hidden, "---\n  name: 'l-release'\n---\n");
+    assert.throws(() => check(), /duplicate registration/);
+    put(hidden, "---\n  name: unrelated\n---\n");
     check();
     const before = snapshot();
     check(true);
@@ -207,58 +218,157 @@ test("policy and real Actions job identities", () => {
     assert(read("scripts/apply-main-ruleset.sh").includes('"' + context + '"'));
   }
 });
-test("fake writer reserves once, freezes develop, invalidates evidence and resumes only missing deliveries", async () => {
-  const state = {
-    target: "main",
-    authorized: true,
-    head: "h",
-    base: "b",
-    accepted: "a",
-    develop: "d",
-    version: "1",
-    packages: ["one", "two"].map((name) => ({ name, state: "absent" })),
+test("four clean-room shell generators emit parseable scoped YAML", () =>
+  fixture((root) => {
+    const blocks = read(join(root, "scripts/smoke-packed-clean-room.sh")).match(
+      /node <<'NODE'\n[\s\S]*?\nNODE$/gm,
+    );
+    assert.equal(blocks.length, 4);
+    for (const [i, block] of blocks.entries()) {
+      const dir = join(process.cwd(), String(i));
+      mkdirSync(dir);
+      execFileSync("bash", ["-c", block], {
+        env: {
+          ...process.env,
+          CLEAN_ROOM_DIR: dir,
+          SITE_DIR: dir,
+          LINKED_SITE_DIR: dir,
+          LINKED_PKG_WS: dir,
+          CF_SITE_DIR: dir,
+        },
+      });
+      const yaml = parse(read(join(dir, "pnpm-workspace.yaml")));
+      assert.equal(yaml.minimumReleaseAge, 1440);
+      assert.deepEqual(yaml.minimumReleaseAgeExclude, ["@takazudo/*"]);
+      assert(yaml.overrides["@takazudo/zfb"]);
+    }
+  }));
+test("prerelease-only latest and stale next resolve numerically without graduation", () => {
+  const only = {
+    "dist-tags": { latest: "2.0.0-next.9", next: "2.0.0-next.9" },
+    versions: { "2.0.0-next.9": {}, "2.0.0-next.10": {} },
   };
-  const checks = Object.fromEntries(REQUIRED_CONTEXTS.map(({ context }) => [context, "success"]));
-  state.proof = {
-    head: "h",
-    base: "b",
-    develop: "d",
-    accepted: "a",
-    sourceCI: true,
-    audit: true,
-    admission: true,
-    checks,
-  };
-  for (const kind of ["feature", "sync"])
-    assert.equal(next({ ...state, kind, target: "develop" }), "no publication");
-  for (const key of ["head", "base", "develop"])
-    assert.throws(() => next({ ...state, [key]: "changed" }));
-  checks.health = "skipped";
-  assert.throws(() => next(state));
-  checks.health = "success";
-  state.head = "bot";
-  assert.throws(() => next(state));
-  state.proof.head = "bot";
-  let reservation;
-  const claim = async (sha) => (reservation ??= { ...state, develop: sha });
-  const [a, b] = await Promise.all([claim("d"), claim("later")]);
-  assert.equal(a, b);
-  assert.equal(b.develop, "d");
-  const sent = [];
-  function deliver() {
-    const p = state.packages.find((p) => next(state).endsWith(" " + p.name));
-    sent.push(p.name);
-    Object.assign(p, { state: "verified", source: "a", version: "1" });
-  }
-  deliver();
-  state.packages[1].state = "unknown";
-  assert.throws(deliver);
-  state.packages[1].state = "absent";
-  deliver();
-  assert.deepEqual(sent, ["one", "two"]);
-  assert.equal(next(state), "verify delivery and sync");
+  assert.deepEqual(choose("^2.0.0-next.9", only), {
+    reason: "review stale tag",
+    candidate: "^2.0.0-next.10",
+  });
+  only["dist-tags"].next = "2.0.0-next.10";
+  assert.equal(choose("2.0.0-next.9", only).to, "2.0.0-next.10");
+  assert.throws(() => choose("1.0.0", only));
 });
-
+test("concurrent Git reservation, approval before push, auto-delete, immutable delivery and bot refresh", () =>
+  fixture(async (root) => {
+    const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "Fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    git("init", "--bare", "-q", "remote.git");
+    git("remote", "add", "origin", join(process.cwd(), "remote.git"));
+    const version = "10.2.0";
+    for (const [dir, name] of Object.entries(KNOWN_PACKAGE_DIRS))
+      put(dir + "/package.json", { name, version });
+    git("add", "packages", "crates");
+    const tree = git("write-tree");
+    const commit = (msg, ...parents) =>
+      git("commit-tree", tree, "-m", msg, ...parents.flatMap((p) => ["-p", p]));
+    const base = commit("main"),
+      develop = commit("frozen", base),
+      head = commit("release", base, develop);
+    git(
+      "push",
+      "-q",
+      "origin",
+      base + ":refs/heads/main",
+      develop + ":refs/heads/develop",
+      head + ":refs/heads/release/round-test",
+    );
+    const reserve = join(root, "scripts/agent-workflows/reserve.mjs");
+    const proposal = { base, develop, targets: ["npm"], authorized: true, confirm: true };
+    const claim = async () =>
+      JSON.parse(
+        (await promisify(execFile)(process.execPath, [reserve, "--claim", "proposal.json"])).stdout,
+      );
+    put("proposal.json", proposal);
+    await assert.rejects(claim(), /owner confirmation required/);
+    const lock = "refs/heads/release/reservation";
+    assert.equal(git("ls-remote", "origin", lock), "");
+    put("proposal.json", { ...proposal, confirmed: true });
+    const results = await Promise.all([claim(), claim()]);
+    assert.equal(results.filter((r) => r.claimed).length, 1);
+    const reservation = results[0].reservation;
+    assert.equal(results[1].reservation, reservation);
+    git(
+      "push",
+      "-q",
+      "origin",
+      ":refs/heads/release/round-test",
+      commit("later", develop) + ":refs/heads/develop",
+    );
+    assert.deepEqual(await claim(), { claimed: false, reservation });
+    assert.equal(JSON.parse(git("show", "-s", "--format=%B", reservation)).develop, develop);
+    const state = {
+      target: "main",
+      authorized: true,
+      head,
+      base,
+      develop,
+      accepted: commit("accepted", base, head),
+      version,
+      packages: Object.values(KNOWN_PACKAGE_DIRS).map((name) => ({
+        name,
+        version,
+        state: "absent",
+      })),
+    };
+    function evidence() {
+      const common = { head: state.head, base, develop, tree, version, result: "success" };
+      const record = (id) => ({ ...common, id: state.head + id });
+      return {
+        approval: { ...record("owner"), result: "approved" },
+        audit: record("audit"),
+        sourceCI: { ...record("ci"), accepted: state.accepted },
+        admission: { ...record("admit"), accepted: state.accepted },
+        checks: Object.fromEntries(
+          REQUIRED_CONTEXTS.map((c) => [
+            c.context,
+            { ...record(c.context), workflow: c.workflow, context: c.context },
+          ]),
+        ),
+      };
+    }
+    state.proof = evidence();
+    for (const kind of ["feature", "sync"])
+      assert.equal(next({ ...state, kind, target: "develop" }), "no publication");
+    for (const key of ["head", "base", "develop"])
+      assert.throws(() => next({ ...state, [key]: commit("changed") }));
+    for (const v of ["99.0.0", undefined])
+      assert.throws(() => next({ ...state, version: v }), /version/);
+    state.proof.checks.health.result = "skipped";
+    assert.throws(() => next(state));
+    state.proof = evidence();
+    const stale = state.proof;
+    state.head = commit("bot", head);
+    state.accepted = commit("bot merge", base, state.head);
+    state.proof = { ...evidence(), checks: stale.checks };
+    assert.throws(() => next(state), /stale head/);
+    state.proof = { ...evidence(), approval: stale.approval };
+    assert.throws(() => next(state), /stale head/);
+    state.proof = evidence();
+    const sent = [];
+    function deliver() {
+      const decision = next(state);
+      const p = state.packages.find((p) => decision.endsWith(" " + p.name));
+      sent.push(p.name);
+      Object.assign(p, { state: "verified", source: state.accepted });
+    }
+    deliver();
+    state.packages[1].state = "unknown";
+    assert.throws(deliver, /reconcile/);
+    state.packages[1].state = "absent";
+    while (sent.length < state.packages.length) deliver();
+    assert.deepEqual(sent, Object.values(KNOWN_PACKAGE_DIRS));
+    assert.equal(next(state), "verify delivery and sync");
+  }));
 test("audit errors are distinct from nonzero findings for each manager", async () => {
   const { advisory } = await import("./resolve-bumps.mjs");
   for (const manager of ["pnpm", "npm"]) {

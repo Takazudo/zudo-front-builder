@@ -15,14 +15,18 @@ If unknown or another target shares an active round, reconcile with its owner fi
 
 Fetch main and develop. Record their object IDs and authorized scope. Show
 `git log --oneline "$MAIN_SHA..$DEVELOP_SHA"` and the diff from each delivered SHA.
-Stop on extras for narrow requests. Serialize all destinations with one repository branch
-`release/current`: from clean origin/main create it locally, commit an empty reservation
-with frozen SHAs and targets in its message and push normally. A competing non-fast-forward
-must stop and read the winner. Never replace a reservation. Keep it through delivery and
-back-sync, then retire only the verified owned merged branch. Keep a per-target ledger
-in the PR with public evidence only. If interrupted before PR creation use the remote commit.
+Stop on extras for narrow requests. First perform A1–A3 read-only on the frozen inputs.
+With `--confirm` present the proposal and wait for explicit owner approval before **any**
+write, including reservation, remote comments, cancellation, dispatch or recovery.
+Always obtain major confirmation separately. Reconfirm changed proposals.
 
-Follow A1 through A8 with that branch, never merging later develop commits. Invoke
+Only after approval follow the A3 reservation procedure. Never use the durable
+`release/reservation` ref as the PR branch or merge it. Use a distinct temporary
+`release/round-<id>` branch from frozen main for the PR. A competing claim stops and
+reads the winner. Resume existing work only after verifying ownership. Keep public
+receipts in the PR and use the reservation commit if interrupted before PR creation.
+
+Continue A4 through A8 on the temporary branch, never merging later develop commits. Invoke
 l-release-audit before and after corrections. Decide separately for sites, binaries and npm.
 Skip unaffected destinations with reasons. No package impact means no version or publication.
 Otherwise judge aggregate compatibility, confirm any major, bump all eleven together,
@@ -34,6 +38,9 @@ A10, M and A11–15 in order. Preserve OIDC, staging and promotion order. Record
 version, provenance, dist-tag and clean-room result, binary smoke and each applicable
 main deployment SHA and changed-route smoke separately. After delivery merge accepted main
 into current develop through a checked sync PR. Preserve newer work. Retry sync alone if needed.
+Keep the independent reservation through all deliveries and verified back-sync.
+Only its owner may retire it after checking the exact reservation SHA and completed
+ledger (or explicit authorized abandonment). Stop on a mismatch. Never force-update it.
 
 ## Cloud and Codex
 

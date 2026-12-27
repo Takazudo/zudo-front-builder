@@ -199,7 +199,7 @@ PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
 PLATFORM_PKG="$PLATFORM_PKG" \
 CREATE_ZFB_TARBALL="$CREATE_ZFB_TARBALL" \
 CLEAN_ROOM_DIR="$CLEAN_ROOM_DIR" \
-node -e '
+node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -230,7 +230,7 @@ fs.writeFileSync(
   path.join(env.CLEAN_ROOM_DIR, "pnpm-workspace.yaml"),
   workspaceYaml,
 );
-'
+NODE
 
 (cd "$CLEAN_ROOM_DIR" && pnpm install)
 
@@ -293,7 +293,7 @@ ZFB_RUNTIME_TARBALL="$ZFB_RUNTIME_TARBALL" \
 PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
 PLATFORM_PKG="$PLATFORM_PKG" \
 SITE_DIR="$SITE_DIR" \
-node -e '
+node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -313,7 +313,7 @@ fs.writeFileSync(
   path.join(env.SITE_DIR, "pnpm-workspace.yaml"),
   workspaceYaml,
 );
-'
+NODE
 
 (cd "$SITE_DIR" && pnpm install)
 (cd "$SITE_DIR" && pnpm build)
@@ -414,7 +414,7 @@ overrides:
 YAML
 (cd "$LINKED_PKG_WS" && pnpm install --prod)
 
-LINKED_PKG_WS="$LINKED_PKG_WS" LINKED_SITE_DIR="$LINKED_SITE_DIR" node -e '
+LINKED_PKG_WS="$LINKED_PKG_WS" LINKED_SITE_DIR="$LINKED_SITE_DIR" node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -432,7 +432,7 @@ fs.writeFileSync(
   path.join(env.LINKED_SITE_DIR, "pnpm-workspace.yaml"),
   workspaceYaml,
 );
-'
+NODE
 
 (cd "$LINKED_SITE_DIR" && pnpm install)
 
@@ -520,7 +520,7 @@ ZFB_ADAPTER_CF_TARBALL="$ZFB_ADAPTER_CF_TARBALL" \
 PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
 PLATFORM_PKG="$PLATFORM_PKG" \
 CF_SITE_DIR="$CF_SITE_DIR" \
-node -e '
+node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -539,7 +539,7 @@ const extra = [
   "",
 ].join("\n");
 fs.appendFileSync(file, extra);
-'
+NODE
 (cd "$CF_SITE_DIR" && pnpm install && pnpm build) || fail "the cloudflare template did not install and build"
 [[ -f "$CF_SITE_DIR/dist/_worker.js" ]] || fail "the cloudflare build wrote no dist/_worker.js"
 CF_NOTES="$(find "$CF_SITE_DIR/dist" -path '*notes*' -name '*.html' | head -1)"
