@@ -13,7 +13,7 @@ name: installer-windows
 
 on:
   pull_request:
-    branches: [main, "base/**"]
+    branches: [main, develop, "base/**"]
     paths:
       - "install.ps1"
       - "install.sh"

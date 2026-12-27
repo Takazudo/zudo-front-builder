@@ -190,12 +190,7 @@ echo "Clean room: $CLEAN_ROOM_DIR"
 #
 # pnpm 11 ignores `pnpm.overrides` in package.json (see this repo's own
 # pnpm-workspace.yaml header comment) — overrides must live in
-# pnpm-workspace.yaml instead, one per install root. Also set
-# minimumReleaseAge: 0 here: without a working override this install would
-# otherwise fall through to the real registry and could get blocked by that
-# same-day-publish policy, masking the override bug as an unrelated
-# supply-chain failure instead of the "did not install from local tarball"
-# assertion below.
+# pnpm-workspace.yaml instead, one per install root. Keep the workspace delay for third parties.
 ZFB_SLUGIFY_TARBALL="$ZFB_SLUGIFY_TARBALL" \
 ZFB_TARBALL="$ZFB_TARBALL" \
 ZFB_RUNTIME_TARBALL="$ZFB_RUNTIME_TARBALL" \
@@ -204,7 +199,7 @@ PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
 PLATFORM_PKG="$PLATFORM_PKG" \
 CREATE_ZFB_TARBALL="$CREATE_ZFB_TARBALL" \
 CLEAN_ROOM_DIR="$CLEAN_ROOM_DIR" \
-node -e '
+node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -226,7 +221,7 @@ fs.writeFileSync(
   JSON.stringify(pkg, null, 2) + "\n",
 );
 const workspaceYaml = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
@@ -235,7 +230,7 @@ fs.writeFileSync(
   path.join(env.CLEAN_ROOM_DIR, "pnpm-workspace.yaml"),
   workspaceYaml,
 );
-'
+NODE
 
 (cd "$CLEAN_ROOM_DIR" && pnpm install)
 
@@ -298,7 +293,7 @@ ZFB_RUNTIME_TARBALL="$ZFB_RUNTIME_TARBALL" \
 PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
 PLATFORM_PKG="$PLATFORM_PKG" \
 SITE_DIR="$SITE_DIR" \
-node -e '
+node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -309,7 +304,7 @@ const overrides = {
   [`@takazudo/${env.PLATFORM_PKG}`]: `file:${env.PLATFORM_TARBALL_PATH}`,
 };
 const workspaceYaml = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
@@ -318,7 +313,7 @@ fs.writeFileSync(
   path.join(env.SITE_DIR, "pnpm-workspace.yaml"),
   workspaceYaml,
 );
-'
+NODE
 
 (cd "$SITE_DIR" && pnpm install)
 (cd "$SITE_DIR" && pnpm build)
@@ -409,7 +404,8 @@ packages:
   - "zfb-slugify"
   - "@PLATFORM_PKG@"
 linkWorkspacePackages: true
-minimumReleaseAge: 0
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude: ['@takazudo/*']
 overrides:
   "@takazudo/zfb": "workspace:*"
   "@takazudo/zfb-runtime": "workspace:*"
@@ -418,7 +414,7 @@ overrides:
 YAML
 (cd "$LINKED_PKG_WS" && pnpm install --prod)
 
-LINKED_PKG_WS="$LINKED_PKG_WS" LINKED_SITE_DIR="$LINKED_SITE_DIR" node -e '
+LINKED_PKG_WS="$LINKED_PKG_WS" LINKED_SITE_DIR="$LINKED_SITE_DIR" node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -427,7 +423,7 @@ const overrides = {
   "@takazudo/zfb-runtime": `link:${path.join(env.LINKED_PKG_WS, "zfb-runtime")}`,
 };
 const workspaceYaml = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
@@ -436,7 +432,7 @@ fs.writeFileSync(
   path.join(env.LINKED_SITE_DIR, "pnpm-workspace.yaml"),
   workspaceYaml,
 );
-'
+NODE
 
 (cd "$LINKED_SITE_DIR" && pnpm install)
 
@@ -524,7 +520,7 @@ ZFB_ADAPTER_CF_TARBALL="$ZFB_ADAPTER_CF_TARBALL" \
 PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
 PLATFORM_PKG="$PLATFORM_PKG" \
 CF_SITE_DIR="$CF_SITE_DIR" \
-node -e '
+node <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 const env = process.env;
@@ -537,13 +533,13 @@ const overrides = {
 };
 const file = path.join(env.CF_SITE_DIR, "pnpm-workspace.yaml");
 const extra = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
 ].join("\n");
 fs.appendFileSync(file, extra);
-'
+NODE
 (cd "$CF_SITE_DIR" && pnpm install && pnpm build) || fail "the cloudflare template did not install and build"
 [[ -f "$CF_SITE_DIR/dist/_worker.js" ]] || fail "the cloudflare build wrote no dist/_worker.js"
 CF_NOTES="$(find "$CF_SITE_DIR/dist" -path '*notes*' -name '*.html' | head -1)"

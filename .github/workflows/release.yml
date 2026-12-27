@@ -124,7 +124,7 @@ concurrency:
 
 on:
   # X9: trigger on GitHub Release publish, not on tag push.
-  # `/l-make-release` creates a DRAFT Release; publishing that draft (or
+  # `/l-release` creates a DRAFT Release; publishing that draft (or
   # creating a non-draft Release directly) fires this event. Draft Releases
   # do NOT fire `release: published` — only the publish action does.
   release:

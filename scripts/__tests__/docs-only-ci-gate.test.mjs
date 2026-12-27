@@ -104,7 +104,7 @@ describe("docs-only detectors", () => {
     expect(run).toMatch(/^\s*docs_only=false$/m);
     for (const guard of [
       '[ "$EVENT_NAME" = "pull_request" ]',
-      '[ "$BASE_REF" = "main" ] || [[ "$BASE_REF" == base/* ]]',
+      '[ "$BASE_REF" = "develop" ] || [[ "$BASE_REF" == base/* ]]',
       '[ "$CODE_CHANGED" = "false" ]',
       '[ "$TEST_INPUTS_CHANGED" = "false" ]',
       '[ "$FILE_COUNT" -gt 0 ] && [ "$FILE_COUNT" -lt 3000 ]',

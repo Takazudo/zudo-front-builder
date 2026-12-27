@@ -16,7 +16,7 @@ name: windows-lib-tests
 
 on:
   pull_request:
-    branches: [main, "base/**"]
+    branches: [main, develop, "base/**"]
     paths:
       - "crates/**"
       - "Cargo.toml"

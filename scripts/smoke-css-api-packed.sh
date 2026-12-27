@@ -22,7 +22,8 @@ const room = process.argv[2];
 const names = ['zfb', 'zfb-slugify', 'zfb-linux-x64-gnu'];
 const dependencies = Object.fromEntries(names.map(n => [`@takazudo/${n}`, `file:${room}/${fs.readdirSync(room).find(f => f.startsWith(`takazudo-${n}-`) && /^\d/.test(f.slice(`takazudo-${n}-`.length)))}`]));
 fs.writeFileSync(`${room}/package.json`, JSON.stringify({private:true,type:'module',dependencies}));
-fs.writeFileSync(`${room}/pnpm-workspace.yaml`, `minimumReleaseAge: 0\noverrides:\n${Object.entries(dependencies).map(([n,p])=>`  '${n}': '${p}'`).join('\n')}\n`);
+fs.writeFileSync(`${room}/pnpm-workspace.yaml`, `minimumReleaseAge: 1440
+minimumReleaseAgeExclude: ['@takazudo/*']\noverrides:\n${Object.entries(dependencies).map(([n,p])=>`  '${n}': '${p}'`).join('\n')}\n`);
 JS
 (cd "$room" && pnpm install --ignore-scripts --no-frozen-lockfile)
 cp tests/css-api/consumer.mjs "$room/consumer.mjs"
