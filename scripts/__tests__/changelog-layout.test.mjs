@@ -1,13 +1,5 @@
 import { execFileSync } from "node:child_process";
-import {
-  lstatSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -200,11 +192,12 @@ describe("integrated changelog contract", () => {
     ).toEqual([...LANES].sort());
 
     for (const directory of [CHANGELOG_ROOT, ...LANES.map((lane) => join(CHANGELOG_ROOT, lane))]) {
-      for (const entry of readdirSync(directory, { withFileTypes: true })) {
-        expect(
-          lstatSync(join(directory, entry.name)).isSymbolicLink(),
-          `${directory}/${entry.name}`,
-        ).toBe(false);
+      const entries =
+        directory === CHANGELOG_ROOT
+          ? rootEntries
+          : readdirSync(directory, { withFileTypes: true });
+      for (const entry of entries) {
+        expect(entry.isSymbolicLink(), `${directory}/${entry.name}`).toBe(false);
       }
     }
 
