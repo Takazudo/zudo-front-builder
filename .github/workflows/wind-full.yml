@@ -26,8 +26,7 @@ permissions:
   contents: read
 
 # One group per commit and never cancelled: a later main push must not cancel
-# the evidence a release of this commit needs. health.yml's workflow-level
-# group (cancel-in-progress) would cancel a job that lived there.
+# the evidence a release of this commit needs.
 concurrency:
   group: wind-full-${{ github.sha }}
   cancel-in-progress: false

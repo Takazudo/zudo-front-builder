@@ -7,7 +7,7 @@
 > release.
 
 This is the only release procedure for `@takazudo/zfb` and its lockstep packages. A human, a local
-Claude Code session (`/l-make-release`) or a Codex session (`.agents/skills/zfb-release`) follows
+Claude Code session (`/l-release`) or a Codex session (`.agents/skills/l-release`) follows
 the same steps from a fresh checkout. The skills only map arguments to this file; when they
 disagree, this file wins. Background that is not procedure:
 
@@ -28,7 +28,7 @@ archives and the standalone installer stay supported either way.
 
 ## Authority and stop conditions
 
-A release is a production action: it pushes to `main`, creates a tag, publishes the source-policy active set of
+A release is a production action: it merges a reviewed PR to `main`, creates a tag, publishes the source-policy active set of
 immutable npm versions and moves public channels. Only the owner authorizes one, per release.
 Development integration, a merged PR or a green CI run never implies release authorization.
 
@@ -67,7 +67,7 @@ Some steps need more than a Cloud session has:
 | --- | --- |
 | Phase M (Darwin build and receipts) | The owner's Mac, or an Apple Silicon Grok Build Cloud macOS VM. |
 | A provenance-downgrade acknowledgement | Only the owner. |
-| The A8 push to `main` | Needs the ruleset's admin bypass. A session without it prepares the bump as a PR the owner merges. |
+| The A8 PR to `main` | Owner-authorized merge after all required checks. Never bypass protection. |
 | Publishing the draft (this creates the tag) | A session that cannot publish or create tags uses the [Actions route](#a12-actions-route-release-coordinator). Nobody pushes a tag. |
 | The A15 Homebrew push | Needs tap credentials. |
 
@@ -75,7 +75,7 @@ Some steps need more than a Cloud session has:
 
 Validated on v10.0.0 as a Phase M host. On a fresh VM install Rosetta 2
 (`softwareupdate --install-rosetta --agree-to-license`), Node `>=26.15.1`, `corepack` for pnpm,
-and a darwin-x64 Node `>=24` for `ZFB_X64_NODE`. Without the `main` admin bypass the bump goes
+and a darwin-x64 Node `>=24` for `ZFB_X64_NODE`. The bump goes
 through a PR the owner merges; [A9](#a9-required-ci-on-the-source-sha) then runs on the merged SHA.
 A push to `Takazudo/homebrew-tap` answers 403 unless that repository is attached; otherwise run
 A15's Homebrew step elsewhere.
@@ -94,7 +94,7 @@ node scripts/release/release-status.mjs --tag v<version> --probe-capabilities
 ```
 
 It reports `gh` authentication, the repository permission, whether Actions are readable and
-whether `release-coordinator.yml` exists, and dispatches nothing. Phase A needs push to `main`,
+whether `release-coordinator.yml` exists, and dispatches nothing. Phase A needs release branch push and PR access,
 Release write and `actions: write`. Missing capability is a stop, not a reason to change
 credentials or protection. A Cloud session with an unauthenticated `gh` may use another GitHub
 tool it has (such as an MCP server that dispatches workflows); with none, report the exact owner
@@ -104,7 +104,7 @@ command.
 
 Record these in the release report and keep JSON evidence outside the checkout:
 
-- **Source SHA**: the bump commit. The draft targets it, the tag peels to it, Darwin receipts bind
+- **Source SHA**: the accepted main merge commit. The draft targets it, the tag peels to it, Darwin receipts bind
   to it, `release.yml` builds it. Later commits on `main` never join the release.
 - **Source tree**: `git rev-parse <source-sha>^{tree}`.
 - **Tested checkout**: `HEAD`, `HEAD^{tree}` and `git status --porcelain` where A7 ran. Its tree
@@ -153,9 +153,14 @@ on its one recommendation. Never reconstruct state from memory or an earlier ses
 3. Node and pnpm per `package.json`; `pnpm install --frozen-lockfile`.
 4. At least one `v*` tag exists.
 5. Orphaned drafts: `gh release list --json isDraft,tagName --jq '.[] | select(.isDraft) |
-   .tagName'`. A draft for a version other than the one being released is an orphan from an
-   abandoned run; remove it per [Cancel](#cancel-and-clean-up) and report it. A draft for the
+   .tagName'`. A different version may belong to another active round. Stop until ownership
+   and explicit cancellation authority are confirmed. A draft for the
    target version is handled in [A10](#a10-partial-state-and-the-draft-release).
+
+Before edits, reserve the round as in `.agents/skills/l-release/SKILL.md`.
+From fresh main create the temporary release branch and merge the recorded develop SHA
+with `git merge --no-ff "$DEVELOP_SHA"`. Never substitute the moving branch.
+Audit the combined change against the last verified delivery of each destination.
 
 ### A2. Version judgment
 
@@ -349,14 +354,14 @@ git add packages/*/package.json crates/zfb-md-wasm/npm/package.json pnpm-lock.ya
   docs/src/content/docs/changelog/*/v<version>.mdx
 git status --porcelain   # nothing release-related left unstaged
 git commit -m "chore(release): bump to v<version>"
-git push origin main
-SOURCE_SHA=$(git rev-parse HEAD); SOURCE_TREE=$(git rev-parse HEAD^{tree})
+git push -u origin HEAD
+gh pr create --base main --draft
 ```
 
-- **PR route** (no admin bypass): push the commit to a branch and open a PR; after the owner merges
+- **PR route** (no admin bypass): re-audit the final diff, verify required PR runs on the current head against the current main base, then mark ready with preview authorization. After the owner merges
   it, `git fetch origin main` and set `SOURCE_SHA=$(git rev-parse origin/main)` and
   `SOURCE_TREE=$(git rev-parse origin/main^{tree})`, after checking that this commit is the merge
-  of the bump PR. Pass `--require-pr-only` at A9.
+  of the bump PR. Save the verified PR head, base, tree and run IDs for A9.
 - **Resuming** in a new shell: take `SOURCE_SHA` from the source Step 0 reports, and
   `SOURCE_TREE=$(git rev-parse "$SOURCE_SHA^{tree}")`.
 
@@ -371,7 +376,9 @@ only check runs from each context's own workflow. Continue only on exit 0. Exit 
 pending, cancelled, **skipped**, failed and missing alike; exit 2 is a usage or read error.
 `pnpm audit (prod)` and `Docs gate` run only on pull requests, so on a direct push they are
 reported `not-applicable-pr-only`, never counted as passed; name them in the report.
-`--require-pr-only` makes those two gate as well, for a source that went through a PR. The source
+Require `--require-pr-only` on the PR head before merge. A merge commit has a different
+SHA. Verify its parents are that base and head and its tree matches the tested merge.
+Run A9 on that accepted SHA independently. Never transfer PR results to a different tree. The source
 must also be reachable from `origin/main`. A fix on `main` is a new source commit: set
 `SOURCE_SHA` to that commit and run A9 again, and if the fix is visible to users, correct the
 changelog pages first (A6, then A8).
@@ -409,7 +416,7 @@ git switch main
 ```
 
 If `notes` shows a missing page here, the bump commit is wrong: `git switch main`, delete the draft
-(`gh release delete v<version> --yes`), and fix it with a new commit from A6 (A8–A9 again).
+(`gh release delete v<version> --yes`), and fix it with a corrective PR from A6 (A8–A9 again).
 
 The body never contains the provenance-downgrade marker when an agent creates it. A draft fires no
 workflow; GitHub creates the tag ref only when the draft is published.
@@ -758,9 +765,10 @@ For an abandoned release (draft created, never published) or an orphan found in 
    `gh release delete v<version> --yes` — this also removes its uploaded Darwin inputs. No
    `--cleanup-tag` (a draft has no tag ref; the flag fails with HTTP 422 after the deletion). Never
    delete a **published** Release.
-2. Bump commit: if it is still `main`'s head (`git rev-list --count <SOURCE_SHA>..origin/main` is
-   `0`), `git revert --no-edit <SOURCE_SHA>` and push (one revert removes the version, lockfile and
-   changelog pages). If later commits sit on top, leave it; the next release supersedes the version.
+2. Only with explicit authorization, if the accepted SHA is still main's tip, open a
+   corrective PR from main reverting only the atomic bump commit (find it on the PR
+   branch, never revert the entire merge). Verify the diff and repeat required checks.
+   If subsequent work landed, leave it and let the next round supersede the version.
 
 ## Failure recovery quick reference
 
@@ -768,7 +776,7 @@ For an abandoned release (draft created, never published) or an orphan found in 
 | --- | --- |
 | Lockfile drift beyond version lines | stop, surface the diff |
 | A7 focused check fails | stop before committing; fix and restart |
-| Required CI not passed on the source SHA | fix on `main` → new source SHA → redo from A8 |
+| Required CI not passed on the source SHA | corrective PR to `main` → new source SHA → redo from A8 |
 | An unchanged lane turns out to need a page (A10) | new bump commit from A6; never edit the draft body instead |
 | Darwin inputs missing/rejected | Phase M (Linux or Codex Cloud: hand off and stop) |
 | Preflight downgrade, no acknowledgement | stop; owner decision |

@@ -190,12 +190,7 @@ echo "Clean room: $CLEAN_ROOM_DIR"
 #
 # pnpm 11 ignores `pnpm.overrides` in package.json (see this repo's own
 # pnpm-workspace.yaml header comment) — overrides must live in
-# pnpm-workspace.yaml instead, one per install root. Also set
-# minimumReleaseAge: 0 here: without a working override this install would
-# otherwise fall through to the real registry and could get blocked by that
-# same-day-publish policy, masking the override bug as an unrelated
-# supply-chain failure instead of the "did not install from local tarball"
-# assertion below.
+# pnpm-workspace.yaml instead, one per install root. Keep the workspace delay for third parties.
 ZFB_SLUGIFY_TARBALL="$ZFB_SLUGIFY_TARBALL" \
 ZFB_TARBALL="$ZFB_TARBALL" \
 ZFB_RUNTIME_TARBALL="$ZFB_RUNTIME_TARBALL" \
@@ -226,7 +221,7 @@ fs.writeFileSync(
   JSON.stringify(pkg, null, 2) + "\n",
 );
 const workspaceYaml = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
@@ -309,7 +304,7 @@ const overrides = {
   [`@takazudo/${env.PLATFORM_PKG}`]: `file:${env.PLATFORM_TARBALL_PATH}`,
 };
 const workspaceYaml = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
@@ -409,7 +404,8 @@ packages:
   - "zfb-slugify"
   - "@PLATFORM_PKG@"
 linkWorkspacePackages: true
-minimumReleaseAge: 0
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude: ['@takazudo/*']
 overrides:
   "@takazudo/zfb": "workspace:*"
   "@takazudo/zfb-runtime": "workspace:*"
@@ -427,7 +423,7 @@ const overrides = {
   "@takazudo/zfb-runtime": `link:${path.join(env.LINKED_PKG_WS, "zfb-runtime")}`,
 };
 const workspaceYaml = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
@@ -537,7 +533,7 @@ const overrides = {
 };
 const file = path.join(env.CF_SITE_DIR, "pnpm-workspace.yaml");
 const extra = [
-  "minimumReleaseAge: 0",
+  "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
   "overrides:",
   ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
   "",
