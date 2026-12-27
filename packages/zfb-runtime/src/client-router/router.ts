@@ -1304,6 +1304,13 @@ export async function navigate(href: string, options?: Options) {
   // send a GET without it, so it keeps the routed (simulated) path.
   if (!routerEligible() && !options?.formData) {
     const url = new URL(href, location.href);
+    // This path skips transition(), but a document load started by an abort
+    // listener still supersedes the pending fallback. Aborting can re-enter too.
+    if (mostRecentNavigation) {
+      const navigation = abortAndRecreateMostRecentNavigation();
+      if (navigation !== mostRecentNavigation) return;
+      mostRecentNavigation = undefined;
+    }
     // Honor the history option on the full-load fallback path: "replace"
     // must not leave a back-button entry, so use location.replace().
     if (options?.history === "replace") {
