@@ -293,4 +293,4 @@ impl Generated {
 }
 
 /// Engine identity recorded in the graph's `zfbBackend` and in caches.
-pub const BACKEND_IDENTITY: &str = "rolldown-24bc2d0";
+pub const BACKEND_IDENTITY: &str = "rolldown-b085a16";

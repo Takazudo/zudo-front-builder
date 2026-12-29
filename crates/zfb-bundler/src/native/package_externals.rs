@@ -50,6 +50,7 @@ impl Plugin for PackageExternals {
                     is_entry: args.is_entry,
                     skip_self: true,
                     custom: Arc::clone(&args.custom),
+                    attributes: args.attributes.clone(),
                 }),
             )
             .await?;

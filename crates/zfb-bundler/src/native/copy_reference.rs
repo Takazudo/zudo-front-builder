@@ -1,5 +1,5 @@
 //! Isolated upstream-private compatibility for builtin CopyModulePlugin.
-//! Pinned source: crates/rolldown_plugin_copy_module/src/lib.rs (24bc2d0).
+//! Pinned source: crates/rolldown_plugin_copy_module/src/lib.rs (b085a16, v1.6.0).
 //! ModuleInfo has no typed copied-asset edge. Never guess a source from a name.
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};

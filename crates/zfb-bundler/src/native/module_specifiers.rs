@@ -34,24 +34,26 @@ struct Specifiers(Vec<String>);
 
 impl<'a> Visit<'a> for Specifiers {
     fn visit_import_declaration(&mut self, decl: &ImportDeclaration<'a>) {
-        self.0.push(decl.source.value.as_str().to_owned());
+        self.0.extend(decl.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_export_from_declaration(&mut self, decl: &ExportFromDeclaration<'a>) {
-        self.0.push(decl.source.value.as_str().to_owned());
+        self.0.extend(decl.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_export_all_declaration(&mut self, decl: &ExportAllDeclaration<'a>) {
-        self.0.push(decl.source.value.as_str().to_owned());
+        self.0.extend(decl.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_import_expression(&mut self, import: &ImportExpression<'a>) {
         match import.source.without_parentheses() {
-            Expression::StringLiteral(literal) => self.0.push(literal.value.as_str().to_owned()),
+            Expression::StringLiteral(literal) => {
+                self.0.extend(literal.value.as_str().map(str::to_owned))
+            }
             // Minifiers may spell a literal specifier as a substitution-free template.
             Expression::TemplateLiteral(template) if template.expressions.is_empty() => {
                 if let Some(cooked) = &template.quasis[0].value.cooked {
-                    self.0.push(cooked.as_str().to_owned());
+                    self.0.extend(cooked.as_str().map(str::to_owned));
                 }
             }
             _ => {}
