@@ -59,6 +59,7 @@ on:
   pull_request:
     branches:
       - main
+      - develop
       - "base/**"
     types:
       - opened
@@ -166,7 +167,7 @@ jobs:
         with:
           filters: .github/path-filters/docs-test-inputs.yml
 
-      # Fail closed: only an explicit docs-only result on a PR into main or
+      # Fail closed: only an explicit docs-only result on a PR into develop or
       # base/** (where docs-checks.yml runs the JS subset) skips anything. The
       # PR-files API lists at most 3000 files, so a listing that large, or an
       # empty one, keeps the full lane.
@@ -182,7 +183,7 @@ jobs:
           set -euo pipefail
           docs_only=false
           if [ "$EVENT_NAME" = "pull_request" ] \
-            && { [ "$BASE_REF" = "main" ] || [[ "$BASE_REF" == base/* ]]; } \
+            && { [ "$BASE_REF" = "develop" ] || [[ "$BASE_REF" == base/* ]]; } \
             && [ "$CODE_CHANGED" = "false" ] && [ "$TEST_INPUTS_CHANGED" = "false" ] \
             && [[ "$FILE_COUNT" =~ ^[0-9]+$ ]] && [ "$FILE_COUNT" -gt 0 ] && [ "$FILE_COUNT" -lt 3000 ]; then
             docs_only=true
@@ -432,6 +433,8 @@ jobs:
 
       - run: pnpm typecheck:workspace
 
+      - run: node scripts/agent-workflows/check.mjs
+      - run: node --test scripts/agent-workflows/contract.test.mjs
       - run: pnpm test:workspace
 
       - run: pnpm format:check

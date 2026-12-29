@@ -86,7 +86,8 @@ write_overrides() {
   # $1 = install root; overrides every packed @takazudo/* package.
   local root="$1" name
   {
-    echo "minimumReleaseAge: 0"
+    echo "minimumReleaseAge: 1440"
+    echo "minimumReleaseAgeExclude: ['@takazudo/*']"
     echo "overrides:"
     for name in "${!TARBALL_BY_NAME[@]}"; do
       if [[ "$name" == @takazudo/* ]]; then

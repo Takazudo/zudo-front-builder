@@ -10,7 +10,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, "base/**"]
+    branches: [main, develop, "base/**"]
   workflow_dispatch:
     inputs:
       default_layout_checkpoint:
@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: health-${{ github.ref }}
-  cancel-in-progress: true
+  group: health-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Keep this workflow unfiltered so the required `health` and
@@ -149,7 +149,7 @@ jobs:
         with:
           filters: .github/path-filters/docs-test-inputs.yml
 
-      # Fail closed: only an explicit docs-only result on a PR into main or
+      # Fail closed: only an explicit docs-only result on a PR into develop or
       # base/** (where docs-checks.yml runs the JS subset) skips anything. The
       # PR-files API lists at most 3000 files, so a listing that large, or an
       # empty one, keeps the full lane.
@@ -165,7 +165,7 @@ jobs:
           set -euo pipefail
           docs_only=false
           if [ "$EVENT_NAME" = "pull_request" ] \
-            && { [ "$BASE_REF" = "main" ] || [[ "$BASE_REF" == base/* ]]; } \
+            && { [ "$BASE_REF" = "develop" ] || [[ "$BASE_REF" == base/* ]]; } \
             && [ "$CODE_CHANGED" = "false" ] && [ "$TEST_INPUTS_CHANGED" = "false" ] \
             && [[ "$FILE_COUNT" =~ ^[0-9]+$ ]] && [ "$FILE_COUNT" -gt 0 ] && [ "$FILE_COUNT" -lt 3000 ]; then
             docs_only=true
@@ -276,6 +276,8 @@ jobs:
       # a plain recursive invocation skips the root, so the scripts/** vitest
       # suite (vitest.config.mjs, scoped to scripts/**/__tests__) would silently
       # never run here.
+      - run: node scripts/agent-workflows/check.mjs
+      - run: node --test scripts/agent-workflows/contract.test.mjs
       - run: pnpm test:workspace
         id: workspace_tests
 
@@ -1310,7 +1312,7 @@ jobs:
         run: |
           # `--dir` isolates this file-tarball fixture from the workspace config,
           # so carry forward its deterministic CI release-age policy explicitly.
-          pnpm --dir tests/md-wasm-browser-smoke install --ignore-workspace --lockfile=false --config.minimumReleaseAge=0
+          pnpm --dir tests/md-wasm-browser-smoke install --ignore-workspace --lockfile=false --config.minimumReleaseAge=1440 '--config.minimumReleaseAgeExclude[]=@takazudo/*'
           node tests/md-wasm-browser-smoke/stage-fixture-node-modules.mjs
           node tests/md-wasm-browser-smoke/assert-staged-tarball.mjs
 

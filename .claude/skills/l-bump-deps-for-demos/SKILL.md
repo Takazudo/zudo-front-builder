@@ -1,5 +1,5 @@
 ---
-description: "Bump the @takazudo/* npm dependencies in the zfb demo repos (../../zfb-ex/*) to their latest published version, commit, and push. For each demo: checkout main, pull, bump every @takazudo/* dep (zfb, zfb-runtime, zfb-adapter-cloudflare, …) to the newest published version (lockstep), refresh the pnpm lockfile, verify the build, then push to main when green — or open a PR and apply fixes when the bump breaks the build. Run it right after /l-make-release so the demos pick up the just-published version. Triggers on \"bump demo deps\", \"update the demos\", \"bump deps for demos\", \"bump zfb-ex\", \"update example repos\"."
+description: "Bump the @takazudo/* npm dependencies in the zfb demo repos (../../zfb-ex/*) to their latest published version, commit, and push. For each demo: checkout main, pull, bump every @takazudo/* dep (zfb, zfb-runtime, zfb-adapter-cloudflare, …) to the newest published version (lockstep), refresh the pnpm lockfile, verify the build, then push to main when green — or open a PR and apply fixes when the bump breaks the build. Run it right after /l-release so the demos pick up the just-published version. Triggers on \"bump demo deps\", \"update the demos\", \"bump deps for demos\", \"bump zfb-ex\", \"update example repos\"."
 user-invocable: true
 argument-description: "Optional: a demo name or substring (e.g. webshop) to limit to one repo — default is all demos under ../../zfb-ex/*. --tag <next|latest|X.Y.Z-...> to force the target version/dist-tag (default: the demo's own channel — next for prerelease pins, latest otherwise). --pr to always open a PR instead of pushing to main. --dry-run to report the planned bumps without writing/committing/pushing. --confirm to print the plan and wait before the first push (default is fully autonomous)."
 ---
@@ -7,7 +7,7 @@ argument-description: "Optional: a demo name or substring (e.g. webshop) to limi
 # /l-bump-deps-for-demos
 
 Keep the zfb example/demo repositories in sync with the latest published
-`@takazudo/*` packages. This is the companion to [`/l-make-release`](../l-make-release/SKILL.md):
+`@takazudo/*` packages. This is the companion to [`/l-release`](../l-release/SKILL.md):
 once a new `@takazudo/zfb` version is on npm, run this to roll every demo forward
 to it.
 
@@ -270,7 +270,7 @@ handled autonomously.
 - The demos are pre-release showcases; pushing to their `main` triggers their
   `deploy.yml`. That is intended — the point is to ship the demos on the new
   engine.
-- Run this **after** `/l-make-release` has published, so `npm view` already sees
+- Run this **after** `/l-release` has published, so `npm view` already sees
   the new version. If run before publish, the demos will just bump to the prior
   latest (or no-op if already there).
 - Keep the bump version-only on the happy path; mix code fixes in only on the

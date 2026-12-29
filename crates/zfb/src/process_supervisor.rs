@@ -489,11 +489,28 @@ mod unix {
             result == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
         }
 
+        /// `commands::check` PATH tests replace the process PATH with a temp
+        /// dir. Resolve the shell absolutely and give children a PATH that
+        /// still contains `sleep`, so those tests cannot starve these helpers.
+        const TEST_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+        fn sh_std() -> std::process::Command {
+            let mut cmd = std::process::Command::new("/bin/sh");
+            cmd.env("PATH", TEST_PATH);
+            cmd
+        }
+
+        fn sh_tokio() -> Command {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.env("PATH", TEST_PATH);
+            cmd
+        }
+
         struct Unrelated(Child);
         impl Unrelated {
             fn new() -> Self {
                 use std::os::unix::process::CommandExt;
-                let mut cmd = std::process::Command::new("sh");
+                let mut cmd = sh_std();
                 cmd.args(["-c", "exec sleep 60"])
                     .process_group(0)
                     .stdin(Stdio::null())
@@ -514,7 +531,7 @@ mod unix {
 
         fn helper_command(info: &Path, mode: &str) -> Command {
             let exe = std::env::current_exe().unwrap();
-            let mut cmd = Command::new("sh");
+            let mut cmd = sh_tokio();
             let script = match mode {
                 "wait" => {
                     r#""$1" --exact process_supervisor::unix::tests::grandchild_helper & wait"#
@@ -811,7 +828,7 @@ mod unix {
         #[tokio::test]
         async fn queued_signal_is_forwarded() {
             let mut unrelated = Unrelated::new();
-            let mut cmd = Command::new("sh");
+            let mut cmd = sh_tokio();
             cmd.args(["-c", "exec sleep 60"]);
             let (tx, rx) = mpsc::unbounded_channel();
             tx.send(libc::SIGTERM).unwrap();
@@ -846,7 +863,7 @@ mod unix {
         async fn exits_without_signal() {
             let mut unrelated = Unrelated::new();
             for code in [0, 3] {
-                let mut cmd = Command::new("sh");
+                let mut cmd = sh_tokio();
                 cmd.args(["-c", &format!("exit {code}")]);
                 let (_tx, rx) = mpsc::unbounded_channel();
                 let result = supervise_with(cmd, SuperviseOptions::default(), rx)

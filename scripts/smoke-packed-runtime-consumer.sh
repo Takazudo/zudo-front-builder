@@ -178,7 +178,7 @@ fs.writeFileSync(
     "linkWorkspacePackages: false",
     "nodeLinker: isolated",
     "hoist: false",
-    "minimumReleaseAge: 0",
+    "minimumReleaseAge: 1440", "minimumReleaseAgeExclude: ['@takazudo/*']",
     "overrides:",
     `  ${JSON.stringify("@takazudo/zfb-slugify")}: ${JSON.stringify(`file:${env.SLUGIFY_TARBALL}`)}`,
     "",

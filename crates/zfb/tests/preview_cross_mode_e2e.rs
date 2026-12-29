@@ -30,7 +30,7 @@
 //!   `pages/posts/[slug].tsx` and `pages/docs/[...rest].tsx` need
 //!   percent-encoded URLs (#5154). The build writes them under decoded
 //!   names; preview, dev and an independent decoding static server
-//!   (`python3 -m http.server`) must each serve them by canonical URL.
+//!   must each serve them by canonical URL.
 //!
 //! ## Scope decision — the dev-only SSR-route POST leg
 //!
@@ -91,6 +91,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+
+#[path = "support/decoding_static_server.rs"]
+mod decoding_static_server;
 
 /// Overall wall-clock watchdog covering the build step plus both spawned
 /// servers plus all scenario assertions. Comfortably under
@@ -743,70 +746,33 @@ fn assert_decoded_output_tree(dist: &Path) {
     }
 }
 
-/// Serve `dist` with `python3 -m http.server`, which decodes the request
+/// Serve `dist` with an independent static server that decodes the request
 /// path once before its filesystem lookup, and assert every decoded route
-/// answers 200 with its own body by canonical URL (#5154). Skipped with a
-/// note when `python3` is unavailable.
+/// answers 200 with its own body by canonical URL (#5154).
+///
+/// The previous helper spawned `python3 -m http.server` and parsed its
+/// `Serving HTTP on ... port ...` banner. That banner is not a portable
+/// readiness signal: CPython prints it only after `HTTPServer.server_bind`
+/// finishes `socket.getfqdn()`, and some interpreters (Homebrew Python
+/// 3.15.3 on macOS) can spend longer in that reverse lookup than this
+/// test's boot deadline, leaving the captured log empty. Binding an
+/// in-process server on an ephemeral port makes readiness the listen
+/// itself.
 async fn assert_decoding_static_server_serves(client: &reqwest::Client, dist: &Path) {
-    let log_dir = tempfile::tempdir().expect("python log dir");
-    let log_path = log_dir.path().join("http-server.log");
-    let log = fs::File::create(&log_path).unwrap();
-    let child = Command::new("python3")
-        .args([
-            "-u",
-            "-m",
-            "http.server",
-            "0",
-            "--bind",
-            "127.0.0.1",
-            "--directory",
-        ])
-        .arg(dist)
-        .stdout(log.try_clone().unwrap())
-        .stderr(log)
-        .process_group(0)
-        .spawn();
-    let Ok(child) = child else {
-        eprintln!(
-            "[preview_cross_mode_e2e] python3 unavailable; skipping decoding static server leg"
-        );
-        return;
-    };
-    struct Kill(std::process::Child);
-    impl Drop for Kill {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-    let _child = Kill(child);
-    let start = Instant::now();
-    let port = loop {
-        let text = fs::read_to_string(&log_path).unwrap_or_default();
-        if let Some(port) = text
-            .split(" port ")
-            .nth(1)
-            .and_then(|rest| rest.split_whitespace().next())
-            .and_then(|p| p.parse::<u16>().ok())
-        {
-            break port;
-        }
-        assert!(
-            start.elapsed() < PREVIEW_BOOT_DEADLINE,
-            "python3 http.server did not report a port: {text}"
-        );
-        tokio::time::sleep(POLL_INTERVAL).await;
-    };
-    let base = format!("http://127.0.0.1:{port}");
+    let server = decoding_static_server::DecodingStaticServer::start(dist);
+    let base = format!("http://127.0.0.1:{}", server.port());
     for (path, marker) in DECODED_ROUTE_CASES {
         let response = client.get(format!("{base}{path}")).send().await.unwrap();
-        assert_eq!(response.status(), 200, "python3 http.server {path}");
+        assert_eq!(response.status(), 200, "decoding static server {path}");
         let body = response.text().await.unwrap();
-        assert!(body.contains(marker), "python3 http.server {path}: {body}");
+        assert!(
+            body.contains(marker),
+            "decoding static server {path}: {body}"
+        );
     }
     for path in DOUBLE_ENCODED_MISSES {
         let response = client.get(format!("{base}{path}")).send().await.unwrap();
-        assert_eq!(response.status(), 404, "python3 http.server {path}");
+        assert_eq!(response.status(), 404, "decoding static server {path}");
     }
 }
 
