@@ -15853,6 +15853,37 @@ static MODULE_STUBS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
     std::sync::Mutex::new(BTreeMap::new());
 static LIVE_MODULE_STUBS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// Serializes lib tests that read or write the process-global stub and
+/// page-error maps. Production `zfb dev` is one session; `cargo test --lib`
+/// runs many sessions in one process.
+static LIVE_DEV_ERRORS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Hold this for the whole test that reads or writes live stub / page-error
+/// state. Pair with [`reset_live_dev_errors_for_tests`] in readers that
+/// expect an empty session.
+pub fn lock_live_dev_errors_for_tests() -> std::sync::MutexGuard<'static, ()> {
+    LIVE_DEV_ERRORS_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Drop leftover stub and page-error entries from an earlier test in this
+/// process. Call while holding [`lock_live_dev_errors_for_tests`].
+pub fn reset_live_dev_errors_for_tests() {
+    MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+    LIVE_MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+    REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+}
+
 /// `zfb dev` (#5350): the errors of the module stubs the last dev bundle
 /// imports, in path order. Empty when every module it imports parses, so a
 /// broken file no page imports does not count.
