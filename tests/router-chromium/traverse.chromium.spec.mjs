@@ -689,14 +689,39 @@ test("three documents ?page=1#item → ?page=2#item → ?page=3: repeated Back/F
 // #5387: Back has already moved the URL when preparation fails. Assigning that
 // same fragment can fire another popstate in B instead of loading A.
 for (const failure of ["missing router", "prevented preparation", "failed fetch"]) {
-  for (const hash of ["#frag-target", ""]) {
-    test(`#5387 Back to A${hash} after soft B loads one document (${failure}) and keeps Forward`, async ({
+  // A failed fetch or a cancelled preparation cannot tell us whether the
+  // hard response will still have a router. Exercise both deployments.
+  const variants = [
+    { hash: "#frag-target", plain: false, native: false },
+    { hash: "", plain: false, native: false },
+    { hash: "#frag-target", plain: true, native: true },
+    { hash: "#frag-target", plain: true, native: false },
+    { hash: "", plain: true, native: false },
+  ];
+  for (const { hash, plain, native } of variants) {
+    const variant = native
+      ? " (routerless, null state)"
+      : plain
+        ? " (routerless, custom state)"
+        : "";
+    test(`#5387 Back to A${hash} after soft B loads one document (${failure}) and keeps Forward${variant}`, async ({
       page,
     }) => {
       const path = "/frag-a.html";
-      await page.goto(path + hash);
+      await page.goto(native ? path : path + hash);
       await waitForInitialLoad(page);
+      if (native) {
+        await page.click("#native-frag-link");
+        await page.waitForFunction(() => location.hash === "#frag-target");
+        expect(await page.evaluate(() => history.state)).toBeNull();
+      }
       if (hash) await waitForFragmentSettled(page);
+      if (plain && !native) {
+        await page.evaluate(() =>
+          history.replaceState({ ...history.state, app: { draft: 42 } }, ""),
+        );
+      }
+      const aState = await page.evaluate(() => history.state);
       const a = page.url();
       const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
       await softNavTo(page, "#to-frag-b");
@@ -736,7 +761,7 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
           if (requests.length > 2 || (type === "fetch" && failure === "failed fetch")) {
             return route.abort();
           }
-          if (failure !== "missing router") return route.continue();
+          if (!plain && failure !== "missing router") return route.continue();
           const response = await route.fetch();
           const body = (await response.text())
             .replace(/<meta name="zfb-view-transitions-enabled"[^>]*>/, "")
@@ -754,7 +779,15 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
             document.querySelector("#a-only")),
         original,
       );
+      expect(await page.evaluate(() => document.documentElement.dataset.loop)).toBeUndefined();
       await expect(page).toHaveURL(a);
+      await expect(page.locator("h1")).toHaveText("Fragment A");
+      if (plain) {
+        await expect(page.locator('meta[name="zfb-view-transitions-enabled"]')).toHaveCount(0);
+        const state = await page.evaluate(() => history.state);
+        if (native) expect(state).toBeNull();
+        else expect(state).toMatchObject({ index: aState.index, app: { draft: 42 } });
+      }
       await expect(page).toHaveTitle("Fragment A");
       await expect(page.locator("#a-only")).toBeVisible();
       await expect(page.locator("#b-only")).toHaveCount(0);
@@ -773,6 +806,19 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
       await expect(page).toHaveTitle("Fragment B");
       await expectFragmentPageB(page);
       await expect(page.locator("#b-only")).toBeVisible();
+      if (plain) {
+        // A second native Back may reuse A or request its document.
+        requests.length = 0;
+        await page.goBack({ waitUntil: "commit" });
+        await expect(page).toHaveURL(a);
+        await expect(page).toHaveTitle("Fragment A");
+        await expect(page.locator("h1")).toHaveText("Fragment A");
+        await expect(page.locator("#a-only")).toBeVisible();
+        await expect(page.locator("#b-only")).toHaveCount(0);
+        const state = await page.evaluate(() => history.state);
+        if (native) expect(state).toBeNull();
+        else expect(state).toMatchObject({ index: aState.index, app: { draft: 42 } });
+      }
       expect(await page.evaluate(() => history.length)).toBe(length);
     });
   }
