@@ -1053,6 +1053,7 @@ mod tests {
     /// and their islands are kept. `zfb build` still fails on it.
     #[test]
     fn a_dev_bundle_keeps_the_other_pages_when_one_has_a_syntax_error() {
+        let _live = zfb_build::bundler::lock_live_dev_errors_for_tests();
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = &tmp.path().canonicalize().unwrap();
         let pages = root.join("pages");
@@ -1154,6 +1155,7 @@ mod tests {
     /// when used, and `zfb build` still fails on it.
     #[test]
     fn a_dev_bundle_keeps_the_other_pages_when_an_imported_component_is_broken() {
+        let _live = zfb_build::bundler::lock_live_dev_errors_for_tests();
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = &tmp.path().canonicalize().unwrap();
         let pages = root.join("pages");
@@ -1243,6 +1245,7 @@ mod tests {
     /// failure.
     #[test]
     fn a_dev_syntax_error_in_an_imported_module_is_reported_once() {
+        let _live = zfb_build::bundler::lock_live_dev_errors_for_tests();
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = &tmp.path().canonicalize().unwrap();
         let pages = root.join("pages");
@@ -1367,6 +1370,7 @@ mod tests {
     /// stay, the bundle succeeds, and it is not taken for a syntax error.
     #[test]
     fn a_module_only_the_islands_scanner_cannot_parse_is_left_out_alone() {
+        let _live = zfb_build::bundler::lock_live_dev_errors_for_tests();
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = &tmp.path().canonicalize().unwrap();
         let pages = root.join("pages");
@@ -1442,6 +1446,7 @@ mod tests {
     /// reported above; `zfb build` keeps the full failure.
     #[test]
     fn a_dev_syntax_error_in_an_island_is_printed_by_one_bundle() {
+        let _live = zfb_build::bundler::lock_live_dev_errors_for_tests();
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = &tmp.path().canonicalize().unwrap();
         let pages = root.join("pages");
@@ -1530,6 +1535,7 @@ mod tests {
     /// only as reported above, never as an unexported binding.
     #[test]
     fn a_dev_island_with_a_syntax_error_is_reported_once() {
+        let _live = zfb_build::bundler::lock_live_dev_errors_for_tests();
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = &tmp.path().canonicalize().unwrap();
         let pages = root.join("pages");

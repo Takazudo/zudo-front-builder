@@ -153,10 +153,20 @@ mod tests {
     use anyhow::anyhow;
     use tokio::sync::broadcast;
 
-    fn overlay() -> (DevErrorOverlay, broadcast::Receiver<ReloadEvent>, PathBuf) {
+    fn overlay() -> (
+        DevErrorOverlay,
+        broadcast::Receiver<ReloadEvent>,
+        PathBuf,
+        std::sync::MutexGuard<'static, ()>,
+    ) {
+        // tick_succeeded / boot_bundled read process-global stub errors.
+        // Hold the session lock and start from a clean map so a parallel
+        // or earlier Development bundle cannot leak into these assertions.
+        let live = zfb_build::bundler::lock_live_dev_errors_for_tests();
+        zfb_build::bundler::reset_live_dev_errors_for_tests();
         let root = std::env::temp_dir().join("zfb-overlay-root");
         let (tx, rx) = broadcast::channel(16);
-        (DevErrorOverlay::new(tx, root.clone()), rx, root)
+        (DevErrorOverlay::new(tx, root.clone()), rx, root, live)
     }
 
     fn drain(rx: &mut broadcast::Receiver<ReloadEvent>) -> Vec<ReloadEvent> {
@@ -172,7 +182,7 @@ mod tests {
 
     #[test]
     fn a_failed_tick_shows_until_a_tick_succeeds_with_a_relative_path() {
-        let (overlay, mut rx, root) = overlay();
+        let (overlay, mut rx, root, _live) = overlay();
         let error = anyhow!("bad YAML in {}", root.join("content/posts/a.md").display());
         overlay.tick_failed(&error);
         let sent = drain(&mut rx);
@@ -193,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_css_failure_stays_until_the_css_pass_builds_again() {
-        let (overlay, mut rx, _) = overlay();
+        let (overlay, mut rx, _, _live) = overlay();
         let error = anyhow!("failed to resolve authored CSS import");
         overlay.css_pass(true, Err(&error));
         // The tick fails with the same CSS error: one message, not two.
@@ -214,7 +224,7 @@ mod tests {
 
     #[test]
     fn another_failure_keeps_the_overlay_while_one_is_fixed() {
-        let (overlay, mut rx, _) = overlay();
+        let (overlay, mut rx, _, _live) = overlay();
         overlay.css_pass(true, Err(&anyhow!("css broken")));
         overlay.tick_failed(&anyhow!("css broken"));
         overlay.tick_failed(&anyhow!("content broken"));
@@ -229,7 +239,7 @@ mod tests {
 
     #[test]
     fn the_shared_state_follows_what_was_sent() {
-        let (overlay, _rx, _) = overlay();
+        let (overlay, _rx, _, _live) = overlay();
         let shared = overlay.shared();
         assert_eq!(shared.current(), None);
         overlay.tick_failed(&anyhow!("broken"));
@@ -243,7 +253,7 @@ mod tests {
 
     #[test]
     fn a_long_message_is_cut_on_a_char_boundary() {
-        let (overlay, mut rx, _) = overlay();
+        let (overlay, mut rx, _, _live) = overlay();
         overlay.tick_failed(&anyhow!("{}", "é".repeat(MESSAGE_LIMIT)));
         let text = messages(&drain(&mut rx)[0]).join("");
         assert!(text.len() < MESSAGE_LIMIT + 100);

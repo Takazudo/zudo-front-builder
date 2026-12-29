@@ -1,0 +1,22 @@
+---
+title: v10.2.1
+sidebar_position: 200
+---
+
+# v10.2.1
+
+Released: 2026-12-28
+
+## Bug Fixes
+
+- Windows path diagnostics, globs, CSS and island messages, plugin file URLs, and route manifests use portable POSIX spellings (28b25a8fa)
+- `zfb wind audit` keeps labels relative through a project-root symlink (0774f639c)
+- Route manifest sources stay project-relative through project-root links (d1a2c01fd)
+- Windows `zfb preview` rejects backslash URL paths; `extraWatchPaths` accepts POSIX-rooted spellings; CLI help uses `zfb` rather than `zfb.exe`; aborted V8 work no longer delays the next fetch (466e87fed)
+- Windows `zfb dev` stops leaked directory watches and treats a replaced folder as a new identity (9e64e2a51)
+- macOS `zfb dev` treats an in-place stylesheet overwrite as Modified so a CSS-only edit does not rebundle (65a740b16)
+- `zfb dev` no longer walks parent trees when watching an exact file, so boot does not stall on a home directory or package store (5e2fc15b6)
+- Watcher identity recording skips ignored directories and does not follow directory symlinks (8feb03c55)
+- POSIX-absolute authored paths count as absolute on Windows for `?raw` imports, island specifiers, plugin aliases, and transclude (1ec173356)
+- Windows virtual-module holders share write access and compare file identity before authorizing removal (06c91cb3b)
+- The `@takazudo/zfb` launcher reports a non-executable Windows binary instead of failing without a message (351e1382c)
