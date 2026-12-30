@@ -1362,4 +1362,166 @@ describe("rejected fragment after the native early commit (#5387)", () => {
       expect(reload).not.toHaveBeenCalled();
     },
   );
+
+  // Unlike happy-dom, a browser clones classic state, assigns a fresh ID
+  // even on replace and synchronously notifies currententrychange listeners.
+  function modelHistory(mode = "normal") {
+    let serial = 0;
+    const entry = (key: string) => ({
+      key,
+      id: String(++serial),
+      url: location.href,
+      state: structuredClone(history.state),
+    });
+    const stack = [entry("base")];
+    const api = Object.assign(new EventTarget(), { currentEntry: stack[0]! });
+    if (mode !== "legacy") vi.stubGlobal("navigation", api);
+    function change(from: typeof api.currentEntry, navigationType: string | null) {
+      api.dispatchEvent(Object.assign(new Event("currententrychange"), { from, navigationType }));
+    }
+    for (const method of ["pushState", "replaceState"] as const) {
+      vi.spyOn(history, method).mockImplementation(
+        (state: unknown, unused: string, url?: string | URL | null) => {
+          const from = api.currentEntry;
+          const push = method === "pushState";
+          if (String(url).endsWith("#other")) {
+            if (mode === "throw") throw new DOMException("refused", "SecurityError");
+            if (mode === "silent") return;
+          }
+          History.prototype[method].call(history, structuredClone(state), unused, url);
+          api.currentEntry = entry(push ? "key-" + serial : from.key);
+          if (push) stack.push(api.currentEntry);
+          else stack[stack.length - 1] = api.currentEntry;
+          change(from, push ? "push" : "replace");
+        },
+      );
+    }
+    function during(hash: string, callback: () => void, capture = false) {
+      const listener = () => {
+        if (location.hash !== hash) return;
+        api.removeEventListener("currententrychange", listener, capture);
+        callback();
+      };
+      api.addEventListener("currententrychange", listener, capture);
+    }
+    return { api, stack, during, stateOnly: () => change(api.currentEntry, null) };
+  }
+
+  describe("synchronous history ownership", () => {
+    it.each([
+      "raw push",
+      "raw replace",
+      "sync push",
+      "sync replace",
+      "other URL",
+      "copy",
+      "nested",
+    ])("retains the %s winner through the next push", async (mode) => {
+      const { api, stack, during } = modelHistory();
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      const length = history.length;
+      let winner: typeof api.currentEntry | undefined;
+      during(
+        "#other",
+        () => {
+          const state = { app: { winner: mode }, index: 61, scrollX: 5, scrollY: 762 };
+          if (mode.startsWith("sync"))
+            syncHistoryEntry(location.href, { replace: mode === "sync replace", state });
+          else if (mode === "other URL") history.pushState(state, "", "/winner");
+          else if (mode === "raw push") history.pushState(state, "", location.href);
+          else if (mode === "raw replace") history.replaceState(state, "", location.href);
+          else {
+            history.replaceState(history.state, "", location.href);
+            if (mode === "nested") history.replaceState(history.state, "", location.href);
+          }
+          winner = api.currentEntry;
+        },
+        mode === "nested",
+      );
+      rejectAtSwap("retarget");
+      await navigate(target, { state: payload });
+      expect(winner).toBeDefined();
+      expect(api.currentEntry).toBe(winner);
+      expect(reload).not.toHaveBeenCalled();
+      expect(loads!.assigned).toEqual([]);
+      expect(loads!.replaced).toEqual([]);
+      expect(document.title).toBe("B");
+      vi.stubGlobal("scrollY", 321);
+      window.dispatchEvent(new Event("scrollend"));
+      const before = history.length;
+      if (mode === "other URL") expect(before).toBe(length + 2);
+      await navigate("/later");
+      expect(history.length).toBe(before + 1);
+      expect(stack.at(-2)).toBe(winner);
+      expect(stack.at(-2)?.state).toEqual(winner!.state);
+      expect(document.title).toBe("A");
+    });
+
+    it.each(["early", "final"])(
+      "stops before teardown when the %s write is superseded",
+      async (phase) => {
+        const { api, during } = modelHistory();
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const after = vi.fn();
+        vi.mocked(unmountIslands).mockClear();
+        vi.mocked(cancelPendingIslands).mockClear();
+        let winner: typeof api.currentEntry | undefined;
+        during(
+          phase === "early" ? "#part" : "#other",
+          () => {
+            history.replaceState({ winner: true }, "", location.href);
+            winner = api.currentEntry;
+          },
+          true,
+        );
+        if (phase === "final")
+          document.addEventListener(
+            "zfb:before-swap",
+            (event) => {
+              (event as Event & { to: URL }).to = new URL("#other", location.href);
+            },
+            { once: true },
+          );
+        document.addEventListener("zfb:after-swap", after);
+        try {
+          await navigate(target, { state: payload });
+        } finally {
+          document.removeEventListener("zfb:after-swap", after);
+        }
+        expect(winner).toBeDefined();
+        expect(api.currentEntry).toBe(winner);
+        expect(document.title).toBe("B");
+        expect(after).not.toHaveBeenCalled();
+        expect(unmountIslands).not.toHaveBeenCalled();
+        expect(cancelPendingIslands).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+        expect(loads!.assigned).toEqual([]);
+        expect(loads!.replaced).toEqual([]);
+      },
+    );
+
+    it.each(["normal", "state only", "throw", "silent"])(
+      "handles %s correction without losing the push",
+      async (mode) => {
+        const { api, stack, during, stateOnly } = modelHistory(mode);
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const length = history.length;
+        if (mode === "state only") during("#other", stateOnly, true);
+        rejectAtSwap("retarget");
+        await navigate(target, { state: payload });
+        const refused = mode === "throw" || mode === "silent";
+        expect(reload).toHaveBeenCalledTimes(refused ? 0 : 1);
+        expect(location.hash).toBe(refused ? "#part" : "#other");
+        expect(history.state).toMatchObject({ ...payload, scrollY: 0 });
+        const owned = api.currentEntry;
+        vi.stubGlobal("scrollY", 123);
+        window.dispatchEvent(new Event("scrollend"));
+        expect(api.currentEntry).toBe(owned);
+        await navigate("/later");
+        expect(history.length).toBe(length + 1);
+        expect(stack.length).toBe(2);
+        expect(location.pathname).toBe("/later");
+      },
+    );
+  });
 });
