@@ -1408,6 +1408,103 @@ describe("rejected fragment after the native early commit (#5387)", () => {
   }
 
   describe("synchronous history ownership", () => {
+    it.each(["soft", "native POST", "cancelled POST", "other target"])(
+      "%s during a witnessed correction respects the final owner",
+      async (mode) => {
+        const { during } = modelHistory();
+        const length = history.length;
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const form = document.createElement("form");
+        form.method = "post";
+        form.action = "/submit";
+        form.setAttribute("data-zfb-reload", "");
+        if (mode === "other target") form.target = "_blank";
+        document.body.append(form);
+        const submit = new SubmitEvent("submit", { cancelable: true, bubbles: true });
+        if (mode === "cancelled POST")
+          document.addEventListener("submit", (event) => event.preventDefault(), { once: true });
+        let next: Promise<void> | undefined;
+        during("#other", () => {
+          if (mode === "soft") next = navigate("/soft-winner");
+          else form.dispatchEvent(submit);
+        });
+        rejectAtSwap("retarget");
+        await navigate(target, { state: payload });
+        await next;
+        expect(reload).toHaveBeenCalledTimes(
+          mode === "cancelled POST" || mode === "other target" ? 1 : 0,
+        );
+        expect(submit.defaultPrevented).toBe(mode === "cancelled POST");
+        expect(fetch).toHaveBeenCalledTimes(mode === "soft" ? 2 : 1);
+        expect(history.length).toBe(length + 1);
+        expect(location.pathname + location.hash).toBe(
+          mode === "soft" ? "/soft-winner" : "/review-a#other",
+        );
+        expect(loads!.assigned).toEqual([]);
+        expect(loads!.replaced).toEqual([]);
+      },
+    );
+
+    it.each(["raw", "sync", "own"])(
+      "legacy %s correction respects observable changes",
+      async (mode) => {
+        const { during } = modelHistory("legacy");
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const length = history.length;
+        during("#other", () => {
+          if (mode === "raw")
+            history.replaceState({ ...history.state, changed: true }, "", location.href);
+          if (mode === "sync")
+            syncHistoryEntry(location.href, { replace: true, state: history.state });
+        });
+        rejectAtSwap("retarget");
+        await navigate(target, { state: payload });
+        expect(reload).toHaveBeenCalledTimes(mode === "own" ? 1 : 0);
+        await navigate("/later");
+        expect(history.length).toBe(length + (mode === "own" ? 1 : 2));
+      },
+    );
+
+    it.each(["early", "final", "correction"])(
+      "a direct winner consumes exactly the %s entry",
+      async (phase) => {
+        const { during } = modelHistory();
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        during(phase === "early" ? "#part" : "#other", () => {
+          document.head.querySelector('meta[name="zfb-traversal-recovery"]')!.remove();
+          void navigate("/hard-winner");
+        });
+        if (phase === "correction") rejectAtSwap("retarget");
+        if (phase === "final")
+          document.addEventListener(
+            "zfb:before-swap",
+            (event) => {
+              (event as Event & { to: URL }).to = new URL("#other", location.href);
+            },
+            { once: true },
+          );
+        await navigate(target, { state: payload });
+        expect(reload).not.toHaveBeenCalled();
+        expect(loads!.assigned).toEqual([]);
+        expect(loads!.replaced).toEqual([new URL("/hard-winner", location.href).href]);
+        expect(document.title).toBe("B");
+      },
+    );
+
+    it.each(["raw", "sync"])("a later %s entry cannot inherit an abandoned push", async (mode) => {
+      const { api, stack } = modelHistory();
+      vi.spyOn(location, "reload").mockImplementation(() => {});
+      rejectAtSwap("retarget");
+      await navigate(target, { state: payload });
+      if (mode === "raw") history.replaceState(history.state, "", location.href);
+      else syncHistoryEntry(location.href, { replace: true, state: history.state });
+      const winner = api.currentEntry;
+      const length = history.length;
+      await navigate("/later");
+      expect(history.length).toBe(length + 1);
+      expect(stack.at(-2)).toBe(winner);
+    });
+
     it.each([
       "raw push",
       "raw replace",

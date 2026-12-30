@@ -232,3 +232,9 @@ Keep the pending navigation registered through `zfb:navigation-aborted` so a syn
 ### Rejected fragment after an early write
 
 If a late replacement document, missing router marker or retarget fails validation, the visible page still belongs to the previous URL. A fragment-only `location.replace()` can keep that page alive. For an already committed GET entry, verify ownership after the abort event and reload the exact fragment once. If only the fragment changed, first correct it on that entry with the entire classic state and check ownership again. A refused correction must never load the earlier target. A cancelled reload leaves scroll saves suspended for the unrendered entry. The next router visit can reuse an abandoned push, and a traversal releases it.
+
+### Ownership during a History write
+
+An application can write History synchronously from `currententrychange`. Observe the early write, final write and fragment correction for the duration of the History call. A replacement reuses the key. Only one transition from the preceding ID to a fresh, still-current ID at the intended address can transfer ownership. An earlier capture listener can make the nested event arrive first. A later matching event cannot undo that loss. An update to Navigation API state alone does not transfer the entry.
+
+A refused correction leaves the old claim intact if its entry is still current. A foreign write retires the claim. Protect the winner from outgoing scroll saves until a page renders or traversal takes over. Recheck permission to reuse an abandoned push at the next write or hard departure. A successful `syncHistoryEntry()` takes ownership explicitly. Without entry events, the fallback can detect URL, stack length, classic state key and scalar changes, but cannot prove the identity of indistinguishable replacements. No ownership data is written into application state.

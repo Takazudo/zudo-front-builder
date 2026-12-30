@@ -1193,3 +1193,156 @@ for (const change of ["replacement", "router removal", "retarget"]) {
     expect(errors).toEqual([]);
   });
 }
+
+// Use the real Navigation API: replaceState reuses the key, but installs
+// a new ID even when the URL and the classic payload are identical.
+for (const mode of [
+  "raw push",
+  "raw replace",
+  "sync push",
+  "sync replace",
+  "other URL",
+  "nested copy",
+  "cancel",
+]) {
+  test(`#5387 correction interrupted by ${mode} retains the right Back entry`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const original = await page.evaluate(() => ({
+      id: /** @type {any} */ (window).__docId,
+      length: history.length,
+      index: history.state.index,
+    }));
+    const requests = [];
+    await page.route(
+      (url) => ["/frag-a.html", "/frag-b.html"].includes(url.pathname),
+      (route) => {
+        const req = route.request();
+        requests.push([req.resourceType(), new URL(req.url()).pathname]);
+        if (req.isNavigationRequest() || requests.length > 4) return route.abort();
+        return route.continue();
+      },
+    );
+    const before = await seqNow(page);
+    const winner = await page.evaluate(async (mode) => {
+      const { navigate, syncHistoryEntry } = await import("/dist/client-router/router.js");
+      const api = window.navigation;
+      if (!api?.currentEntry || !document.startViewTransition)
+        throw new Error("requires Navigation API and VT");
+      document.addEventListener(
+        "zfb:before-swap",
+        (event) => {
+          const swap = /** @type {any} */ (event);
+          swap.newDocument.head.querySelector('meta[name="zfb-traversal-recovery"]').remove();
+          swap.to = new URL("#other", swap.to);
+        },
+        { once: true },
+      );
+      let changed = 0;
+      let correctionId = "";
+      const change = () => {
+        if (location.hash !== "#other" || changed) return;
+        changed++;
+        const entry = api.currentEntry;
+        if (!entry) throw new Error("missing corrected entry");
+        correctionId = entry.id;
+        const state = { ...history.state, app: { winner: mode } };
+        if (mode === "sync push" || mode === "sync replace")
+          syncHistoryEntry(location.href, { state, replace: mode === "sync replace" });
+        else if (mode === "other URL") history.pushState(state, "", "/frag-b.html?winner");
+        else if (mode === "raw push") history.pushState(state, "", location.href);
+        else if (mode === "nested copy") {
+          history.replaceState(history.state, "", location.href);
+          history.replaceState(history.state, "", location.href);
+          if (api.currentEntry?.key !== entry.key) throw new Error("expected the same key");
+        } else history.replaceState(state, "", location.href);
+      };
+      const cancel = (/** @type {NavigateEvent} */ event) => {
+        if (new URL(event.destination.url).hash !== "#other") return;
+        changed++;
+        event.preventDefault();
+        if (!event.defaultPrevented) throw new Error("correction not cancelled");
+      };
+      if (mode === "cancel") api.addEventListener("navigate", cancel);
+      else api.addEventListener("currententrychange", change, mode === "nested copy");
+      try {
+        await navigate("/frag-a.html#part", { state: { app: { draft: 42 } } });
+      } finally {
+        api.removeEventListener("navigate", cancel);
+        api.removeEventListener("currententrychange", change, mode === "nested copy");
+      }
+      return {
+        changed,
+        correctionId,
+        id: api.currentEntry.id,
+        href: location.href,
+        state: history.state,
+        length: history.length,
+      };
+    }, mode);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-zfb-transition"));
+    expect(winner.changed).toBe(1);
+    expect(winner.id).not.toBe(winner.correctionId);
+    const cancelled = mode === "cancel";
+    const other = mode === "other URL";
+    const extra = other || mode.endsWith("push");
+    expect(winner.href).toBe(
+      new URL(
+        other ? "/frag-b.html?winner" : cancelled ? "/frag-a.html#part" : "/frag-a.html#other",
+        page.url(),
+      ).href,
+    );
+    expect(winner.length).toBe(original.length + (extra ? 2 : 1));
+    expect(winner.state.app).toEqual(
+      cancelled || mode === "nested copy" ? { draft: 42 } : { winner: mode },
+    );
+    expect(await eventNamesSince(page, before)).toEqual([
+      "zfb:before-preparation",
+      "zfb:after-preparation",
+      "zfb:before-swap",
+      "zfb:navigation-aborted",
+    ]);
+    await expect(page).toHaveTitle("Fragment B");
+    await expect(page.locator("#b-only")).toBeVisible();
+    await expect(page.locator("#a-only")).toHaveCount(0);
+    expect(requests).toEqual([["fetch", "/frag-a.html"]]);
+    const next = await seqNow(page);
+    await page.evaluate(async () => {
+      const { navigate } = await import("/dist/client-router/router.js");
+      await navigate("/frag-b.html?later");
+    });
+    await waitForNavDone(page, next);
+    expect(await page.evaluate(() => history.length)).toBe(winner.length + (cancelled ? 0 : 1));
+    const priorId = await page.evaluate(() => {
+      const api = window.navigation;
+      return api.entries().find((entry) => entry.index === api.currentEntry.index - 1)?.id;
+    });
+    if (!cancelled) expect(priorId).toBe(winner.id);
+    await traverseWithSwap(page, () => page.goBack());
+    await expect(page).toHaveURL(
+      cancelled ? new URL("/frag-b.html", page.url()).href : winner.href,
+    );
+    const pageB = other || cancelled;
+    await expect(page).toHaveTitle(pageB ? "Fragment B" : "Fragment A");
+    await expect(page.locator("h1")).toHaveText(pageB ? "Fragment B" : "Fragment A");
+    await expect(page.locator(pageB ? "#b-only" : "#a-only")).toBeVisible();
+    await expect(page.locator(pageB ? "#a-only" : "#b-only")).toHaveCount(0);
+    if (cancelled) expect(await page.evaluate(() => history.state.index)).toBe(original.index);
+    else expect(await page.evaluate(() => history.state)).toEqual(winner.state);
+    expect(
+      await page.evaluate(() => document.activeElement === document.body && scrollY === 0),
+    ).toBe(true);
+    await traverseWithSwap(page, () => page.goForward());
+    await expectFragmentPageB(page);
+    await expect(page).toHaveURL(/\/frag-b\.html\?later$/);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original.id);
+    expect(requests).toEqual([
+      ["fetch", "/frag-a.html"],
+      ["fetch", "/frag-b.html"],
+      ["fetch", pageB ? "/frag-b.html" : "/frag-a.html"],
+      ["fetch", "/frag-b.html"],
+    ]);
+    expect(errors).toEqual([]);
+  });
+}
