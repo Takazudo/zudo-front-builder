@@ -207,3 +207,18 @@ For audit. Each deviation has a NAMED TECHNICAL CAUSE per the guiding principle.
 | 11 | `swapRootAttributes` preserves a consumer-configurable attribute set — `NON_OVERRIDABLE_ZFB_ATTRS` ∪ the names in `<meta name="zfb-preserve-html-attrs">` (emitted by the new `<ClientRouter preserveHtmlAttrs>` prop) | Astro has no consumer-extensible preserve-list. Runtime `<html>` attributes a consumer sets from a persisted island (`data-theme`, `data-sidebar-hidden` from `localStorage`) were wiped on every swap — Takazudo/zudo-front-builder#1103. Additive + opt-in: with no meta the set is exactly `NON_OVERRIDABLE_ZFB_ATTRS`, byte-identical to Astro's behavior. |
 
 All other Astro symbols port verbatim with mechanical `astro:` → `zfb:` and `data-astro-*` → `data-zfb-*` renames.
+
+## Cross-page history recovery (#5387)
+
+After a soft visit from A to B, the entries share a document. Back selects A before preparation runs. Assigning A’s fragment URL again can loop. Reloading A can retain classic history state, but if A returns without a router, Forward can select B while still displaying A. Replacing entries can discard application state or leave a temporary address behind on cancellation.
+
+### Decide before sharing history
+
+- Require the router marker and exactly one `<meta name="zfb-traversal-recovery" content="guaranteed">` in the head for cross-page soft navigation. The site supplies this declaration. A missing, duplicate or invalid declaration on the source leaves cross-page navigation to the browser. A direct GET replacement uses `location.replace()`.
+- Check the incoming document too, including redirects and custom loaders. Recheck before swapping because a listener can replace the document. A GET can fall back to a document load. Same-page fragments and application-managed history retain their existing rules.
+- Leave HTML form submission native without participation. In the browser, reject imperative `navigate(url, { formData })` with `NotSupportedError` before supersession, fetching or history writes if the source cannot guarantee recovery or the target is cross-origin. Never turn a cancelled body into a GET or retry an unusable POST.
+- Traversing existing entries creates no new shared entries. Keep recovery available across deployments, including reloads and error responses, for as long as any shared entry remains reachable. This includes entries created before the declaration existed. Removing the declaration cannot split them. With `fallback="none"` and no native View Transitions, participating documents still activate traversal handling while links and forms stay native.
+
+### One owner for the fallback
+
+Keep the pending navigation registered through `zfb:navigation-aborted` so a synchronous soft or hard navigation can supersede it. A prevented GET traversal may reload once only if the owner, signal, address and entry still permit it. Prefer `navigation.currentEntry.id` for identity. Without that ID the fallback compares the address and classic `history.state` by identity. It cannot distinguish two same-URL entries whose state is `null`. Navigation API state and classic History API state are separate. The router does not rewrite application state to tag an entry.

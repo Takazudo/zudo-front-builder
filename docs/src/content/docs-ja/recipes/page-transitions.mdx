@@ -31,6 +31,8 @@ pnpm --dir apps/content preview
 
 表示された URL を開きます。移植するときは、選んだディレクトリの `pages/`、`components/`、`styles/`、`public/`、`package.json`、`tsconfig.json`、`zfb.config.json` をコピーします。独立したプロジェクトでは `pnpm install` で lockfile を作成します。ローカルで動かすのに Cloudflare の認証情報は不要です。
 
+10.0.0 に固定した例を復元の宣言が必要なランタイムに移植するときは、各 URL を再読み込みしたときに、エラー応答時や次回以降のデプロイ後も ClientRouter を起動できるか確認します。保証できる場合に限り、対象ページの `<head>` で `<ClientRouter />` の隣に `<meta name="zfb-traversal-recovery" content="guaranteed" />` を 1 つ置きます。保証できない場合はページ間の移動をブラウザに任せます。同じページ内のフラグメントへの移動には宣言は不要です。移行方法、フォーム送信、履歴の制約については[クライアント側のルーティングと View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx)を参照してください。
+
 ## ヘッダーを動かさない
 
 [Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx) を開きます。**すべてのルート**の head に、`@takazudo/zfb-runtime` の `<ClientRouter fallback="swap" />` を置きます。main 要素に `tabindex={-1}` を指定し、その隣に `<Island persist="navigation"><Navigation /></Island>` を置きます。`Island` は `@takazudo/zfb` から、`Navigation` は `./Navigation` から読み込みます。Island のキーと props は全ページでそろえます。

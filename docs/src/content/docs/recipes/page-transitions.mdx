@@ -31,6 +31,8 @@ pnpm --dir apps/content preview
 
 Open the printed URL. Copy one directory's `pages/`, `components/`, `styles/`, `public/`, `package.json`, `tsconfig.json` and `zfb.config.json`. In an independent project, run `pnpm install` to create its lockfile. No Cloudflare credentials are needed to run the examples.
 
+When adapting the pinned 10.0.0 examples to a runtime that requires explicit recovery, check that every participating URL can still run ClientRouter on reload, including error responses and later deployments. Only then place one `<meta name="zfb-traversal-recovery" content="guaranteed" />` beside `<ClientRouter />` in each participating page’s `<head>`. Otherwise leave cross-page navigation to the browser. Same-page fragments work without the declaration. See [Client-Side Routing & View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx) for migration, forms and history limits.
+
 ## Keep the masthead in place
 
 Start with [Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx). Put `<ClientRouter fallback="swap" />` from `@takazudo/zfb-runtime` in the head of **every** route. Give the main element `tabindex={-1}` and put `<Island persist="navigation"><Navigation /></Island>` beside it. Import `Island` from `@takazudo/zfb` and `Navigation` from `./Navigation`. Keep the Island key and props identical.
