@@ -1156,3 +1156,83 @@ describe("precommit recovery decision (#5387)", () => {
     },
   );
 });
+
+describe("rejected fragment after the native early commit (#5387)", () => {
+  const target = "/review-a#part";
+  const payload = { app: { draft: 42 } };
+
+  beforeEach(() => {
+    init();
+    syncHistoryEntry("/review-b", { replace: true });
+    document.title = "B";
+    document.body.innerHTML = "<main>B</main>";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
+    );
+    loads = captureDocumentLoads();
+  });
+
+  function rejectAtSwap(mode: string) {
+    const seen: unknown[] = [];
+    document.addEventListener(
+      "zfb:before-swap",
+      (event) => {
+        const swap = event as Event & { newDocument: Document; to: URL };
+        seen.push({
+          url: location.pathname + location.hash,
+          title: document.title,
+          state: history.state,
+        });
+        if (mode === "replacement") {
+          swap.newDocument = document.implementation.createHTMLDocument("unapproved");
+        } else if (mode === "router") {
+          swap.newDocument.head
+            .querySelector('meta[name="zfb-view-transitions-enabled"]')!
+            .remove();
+        } else {
+          swap.newDocument.head.querySelector('meta[name="zfb-traversal-recovery"]')!.remove();
+          swap.to = new URL("#other", swap.to);
+        }
+      },
+      { once: true },
+    );
+    return seen;
+  }
+
+  it.each(["replacement", "router", "retarget"])(
+    "reloads only the owned entry for %s",
+    async (mode) => {
+      const length = history.length;
+      const push = vi.spyOn(history, "pushState");
+      const reloads: string[] = [];
+      vi.spyOn(location, "reload").mockImplementation(() => {
+        reloads.push(location.pathname + location.hash);
+      });
+      const seen = rejectAtSwap(mode);
+      const aborted = vi.fn();
+      document.addEventListener("zfb:navigation-aborted", aborted);
+      try {
+        await navigate(target, { state: payload });
+      } finally {
+        document.removeEventListener("zfb:navigation-aborted", aborted);
+      }
+      const state = { ...payload, index: expect.any(Number), scrollX: 0, scrollY: 0 };
+      expect(seen).toEqual([{ url: target, title: "B", state }]);
+      expect(aborted).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(push).toHaveBeenCalledOnce();
+      expect(history.length).toBe(length + 1);
+      expect(document.title).toBe("B");
+      expect(document.querySelector("main")?.textContent).toBe("B");
+      expect(history.state).toEqual(push.mock.calls[0]![0]);
+      const final = mode === "retarget" ? "/review-a#other" : target;
+      expect({ reloads, assigned: loads!.assigned, replaced: loads!.replaced }).toEqual({
+        reloads: [final],
+        assigned: [],
+        replaced: [],
+      });
+      expect(location.pathname + location.hash).toBe(final);
+    },
+  );
+});
