@@ -815,6 +815,67 @@ describe("submitted request whose response cannot be used (#4622)", () => {
   });
 });
 
+// #5387: a router on A today cannot guarantee that a future Back will load
+// a router on A. Decide before fetching B or creating shared-document history.
+// These DOM tests observe handoff intent. Actual Back/Forward needs a browser.
+describe("cross-page traversal recovery contract (#5387)", () => {
+  function declareRecovery(content: string) {
+    const meta = document.createElement("meta");
+    meta.name = "zfb-traversal-recovery";
+    meta.content = content;
+    document.head.appendChild(meta);
+  }
+
+  for (const mode of ["push", "replace"] as const) {
+    it.each([null, "false"])(
+      `uses native ${mode} before preparation for declaration %s`,
+      async (value) => {
+        if (value !== null) declareRecovery(value);
+        const fetchMock = vi.fn(async () => htmlResponse(pageHtml("B", "B")));
+        vi.stubGlobal("fetch", fetchMock);
+        const state = { index: 7, scrollX: 0, scrollY: 0, app: { draft: 42 } };
+        history.replaceState(state, "", "/a#part");
+        const target = new URL("/b", location.href).href;
+        const length = history.length;
+        const { assigned, replaced } = captureLoads();
+        const prepare = vi.fn();
+        document.addEventListener("zfb:before-preparation", prepare);
+        try {
+          await navigate("/b", { history: mode });
+        } finally {
+          document.removeEventListener("zfb:before-preparation", prepare);
+        }
+        expect(prepare).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(assigned).toEqual(mode === "push" ? [target] : []);
+        expect(replaced).toEqual(mode === "replace" ? [target] : []);
+        // No browser commit in this spy: a cancelled handoff keeps A intact.
+        expect(history.length).toBe(length);
+        expect(history.state).toEqual(state);
+        expect(location.pathname + location.hash).toBe("/a#part");
+      },
+    );
+  }
+
+  it("allows a soft page change inside a declared recovery domain", async () => {
+    declareRecovery("guaranteed");
+    const html = pageHtml("Guaranteed B", '<p id="b-only">B</p>').replace(
+      "</head>",
+      '<meta name="zfb-traversal-recovery" content="guaranteed"></head>',
+    );
+    const fetchMock = vi.fn(async () => htmlResponse(html));
+    vi.stubGlobal("fetch", fetchMock);
+    const { assigned, replaced } = captureLoads();
+    await navigate("/guaranteed-b");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(document.title).toBe("Guaranteed B");
+    expect(document.querySelector("#b-only")?.textContent).toBe("B");
+    expect(location.pathname).toBe("/guaranteed-b");
+  });
+});
+
 describe("navigate() — fallback=none + no View Transitions → full page load (no fetch)", () => {
   it("sets location.href directly and does not call fetch when fallback is none and VT is unsupported", async () => {
     // supportsViewTransitions is already false under happy-dom (document.startViewTransition absent).
