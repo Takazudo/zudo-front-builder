@@ -1408,6 +1408,95 @@ describe("rejected fragment after the native early commit (#5387)", () => {
   }
 
   describe("synchronous history ownership", () => {
+    it.each(["early", "final", "correction"])(
+      "an earlier capture listener consumes only its %s push",
+      async (phase) => {
+        const { during } = modelHistory();
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        during(
+          phase === "early" ? "#part" : "#other",
+          () => {
+            document.head.querySelector('meta[name="zfb-traversal-recovery"]')!.remove();
+            void navigate("/hard-winner");
+          },
+          true,
+        );
+        if (phase === "correction") rejectAtSwap("retarget");
+        if (phase === "final")
+          document.addEventListener(
+            "zfb:before-swap",
+            (event) => {
+              (event as Event & { to: URL }).to = new URL("#other", location.href);
+            },
+            { once: true },
+          );
+        await navigate(target, { state: payload });
+        expect(reload).not.toHaveBeenCalled();
+        expect(loads!.assigned).toEqual([]);
+        expect(loads!.replaced).toEqual([new URL("/hard-winner", location.href).href]);
+        expect(document.title).toBe("B");
+      },
+    );
+
+    for (const capture of [true, false]) {
+      it.each(["sync replace", "sync push", "soft"])(
+        "keeps managed indexes after early %s (capture=" + capture + ")",
+        async (mode) => {
+          window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+          const { during, stack } = modelHistory();
+          let next: Promise<void> | undefined;
+          during(
+            "#part",
+            () => {
+              if (mode === "soft") next = navigate("/soft-winner");
+              else
+                syncHistoryEntry(location.href, {
+                  replace: mode === "sync replace",
+                  state: { winner: true },
+                });
+            },
+            capture,
+          );
+          await navigate(target, { state: payload });
+          await next;
+          expect(document.title).toBe(mode === "soft" ? "A" : "B");
+          await navigate("/later");
+          expect(stack.map((entry) => entry.state.index)).toEqual(
+            mode === "sync push" ? [0, 1, 2, 3] : [0, 1, 2],
+          );
+        },
+      );
+    }
+
+    it.each(["sync", "raw"])(
+      "preserves an unrendered %s replacement until a real swap",
+      async (mode) => {
+        const { api, stack } = modelHistory();
+        let winner: typeof api.currentEntry | undefined;
+        document.addEventListener(
+          "zfb:before-swap",
+          () => {
+            if (mode === "sync")
+              syncHistoryEntry(location.href, { replace: true, state: { winner: true } });
+            else history.replaceState({ ...history.state, winner: true }, "", location.href);
+            winner = api.currentEntry;
+          },
+          { once: true },
+        );
+        await navigate(target, { state: payload });
+        expect(document.title).toBe("B");
+        expect(winner?.state).toMatchObject({ winner: true, scrollY: 0 });
+        vi.stubGlobal("scrollY", 321);
+        window.dispatchEvent(new Event("scrollend"));
+        await navigate("/review-a#next");
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(document.title).toBe("A");
+        expect(stack.at(-2)).toBe(winner);
+        expect(stack.at(-2)?.state).toMatchObject({ winner: true, scrollY: 0 });
+        expect(location.hash).toBe("#next");
+      },
+    );
+
     it.each(["soft", "native POST", "cancelled POST", "other target"])(
       "%s during a witnessed correction respects the final owner",
       async (mode) => {
