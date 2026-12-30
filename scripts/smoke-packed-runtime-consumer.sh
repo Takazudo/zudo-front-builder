@@ -20,7 +20,7 @@ set -euo pipefail
 #   ZFB_BINARY_PROVENANCE="local cargo build" \
 #   bash scripts/smoke-packed-runtime-consumer.sh
 #
-# `cargo build` is a heavy local build and should use the machine heavy guard.
+# `cargo build` is a heavy local build.
 # The script itself only packs JS packages, installs their tarballs in a clean
 # room, and runs the supplied binary. It retains logs and metadata under the
 # artifact directory printed at the end (or ZFB_PACKED_RUNTIME_ARTIFACT_DIR).

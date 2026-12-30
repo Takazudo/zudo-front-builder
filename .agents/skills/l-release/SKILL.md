@@ -57,8 +57,7 @@ of it. This file only adds Codex notes; where they disagree, `RELEASING.md` wins
 - A Cloud session never creates Mac evidence. Phase M runs on the owner's Mac or an Apple Silicon
   Grok macOS VM; when Darwin inputs are missing or rejected, print the Mac prompt from
   `RELEASING.md` and stop.
-- Heavy commands use `HEAVY_GUARD` or a guard under `$HOME/.codex/scripts/` when present. Check free
-  disk before any full Rust build (an observed Cloud filesystem was 32 GB).
+- Check free disk before any full Rust build (an observed Cloud filesystem was 32 GB).
 - Homebrew needs push access to `Takazudo/homebrew-tap`; without it, report the exact command for
   the owner.
 
@@ -78,7 +77,6 @@ of it. This file only adds Codex notes; where they disagree, `RELEASING.md` wins
   interruption or compaction.
 - Wait for CI and `release.yml` with `run_in_background: true` or `/watch-ci`; never end the turn
   waiting, and never poll in a blocking loop.
-- Heavy local commands go through `$HOME/.claude/scripts/heavy-guard.sh` when present.
 - Phase M runs here only on the owner's Mac or an Apple Silicon Grok macOS VM; anywhere else, print
   the Mac prompt from `RELEASING.md` and stop.
 - A session that cannot push tags uses the Actions route (`release-coordinator.yml`), through the

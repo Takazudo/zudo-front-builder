@@ -487,7 +487,7 @@ Every positive fixture must assert the exact marker set, not just successful exi
 | Invalid registration during dev rebuild and worker-only SSR preparation | Visible failure without partially updated registry/allowed names; valid recovery recomputes the same target set. |
 
 Use current inherited code after earlier sweep work. Unit/type/lint checks run
-directly; packed builds, Cargo builds, browser/e2e and other heavy suites use the
-machine heavy guard and run serially. #3506 itself changes only this design contract
+directly; packed builds, Cargo builds, browser/e2e and other heavy suites run
+serially. #3506 itself changes only this design contract
 and downstream issue instructions; it does not run Cargo/browser acceptance or
 claim that these fixtures already pass.

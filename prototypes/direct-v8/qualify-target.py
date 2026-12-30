@@ -8,9 +8,8 @@ dependency closure, and the actual CLI build/dev lifecycle observer (on
 Windows its shutdown is a console Ctrl-C instead of SIGINT). It never downloads, dispatches or uploads anything.
 
 With --build it runs the documented cargo build itself after the source check,
-so the measured binary is tied to the verified checkout (wrap it in the heavy
-guard with --guard). Without --build a supplied binary is not tied to the
-source and the row is at most PARTIAL.
+so the measured binary is tied to the verified checkout. Without --build a
+supplied binary is not tied to the source and the row is at most PARTIAL.
 
 A host that does not natively match --target refuses with exit 3: a mismatched
 interpreter host, Rosetta, a detected QEMU user-mode host, or a binary whose
@@ -178,7 +177,6 @@ def main():
     parser.add_argument("--target", required=True, choices=sorted(NATIVE_HOSTS))
     parser.add_argument("--binary", type=Path, help="Prebuilt CLI; default with --build: target/debug/zfb (zfb.exe on Windows)")
     parser.add_argument("--build", action="store_true", help="Run the documented cargo build after the source check")
-    parser.add_argument("--guard", type=Path, help="heavy-guard.sh wrapping the --build command")
     parser.add_argument("--source-sha", required=True, help="Expected 40-hex candidate source commit")
     parser.add_argument("--output", required=True, type=Path, help="New directory for this row")
     parser.add_argument("--cargo", default="cargo")
@@ -224,8 +222,7 @@ def main():
             checks["build"] = {"status": "NOT RUN", "passed": False, "reason": "source check failed"}
             save()
             raise SystemExit(1)
-        command = ["bash", args.guard, "--", *build_command] if args.guard else build_command
-        build = run(command, timeout=None, cwd=ROOT)
+        build = run(build_command, timeout=None, cwd=ROOT)
         (output / "build.log").write_text((build.get("stdout") or "") + (build.get("stderr") or ""))
         checks["build"] = {"command": build["command"], "exit": build.get("exit"), "log": "build.log",
                            "passed": build.get("exit") == 0}

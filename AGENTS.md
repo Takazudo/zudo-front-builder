@@ -38,7 +38,7 @@ These rules override generic workflow skills that ask every child for full verif
 
 - The manager session owns the root checkout, integration and CI. Children work in `worktrees/<topic>`, commit locally and report the branch and SHAs. They never push: the pre-push hook that `pnpm install` installs (`pnpm init-worktree` re-installs it) blocks it, and `ALLOW_WORKTREE_PUSH` is for humans.
 - The manager pushes from the root checkout and batches pushes at useful boundaries, because every push starts CI.
-- Children run cheap checks on what they changed: format, types, affected unit tests. Full builds, full suites, `pnpm b4push` and browser runs are the manager's, once per integrated batch, through the machine's `heavy-guard.sh`.
+- Children run cheap checks on what they changed: format, types, affected unit tests. Full builds, full suites, `pnpm b4push` and browser runs are the manager's, once per integrated batch.
 - Merge reviewed topics inside `base/**` without waiting for green CI, then continue with the next independent topic without asking again. Merged means integrated, not verified.
 - Dependent work starts from the merged base and rechecks what it relies on.
 - Remove a merged worktree as soon as it is clean. Each one's `target/` takes 6–30 GB.

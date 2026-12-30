@@ -98,7 +98,7 @@ cargo build --locked -p zfb --bin zfb
 ```
 
 - The ICU 77 data is vendored at `crates/zfb-js-host/icu/icudtl.dat` and embedded at compile time; no environment variable or download is needed. `python3 prototypes/direct-v8/prepare-icu.py --verify` checks it against the pin; [`icu/README.md`](crates/zfb-js-host/icu/README.md) has the refresh rule.
-- Run these builds through the heavy guard like any other V8 build.
+- These builds compile V8 like any other workspace build.
 
 `windows-lib-tests.yml` runs the Windows native rows on every PR that touches the Rust or package sources; it is not a required check. The other native rows, and the Darwin rows on a Mac, run by hand on a V8 upgrade: see [`prototypes/direct-v8/PLATFORMS.md`](prototypes/direct-v8/PLATFORMS.md#ci-rows).
 
@@ -123,8 +123,8 @@ Keep the toolchain choice on the command; never change the machine default.
 CI runs the Rust suite on Linux on every PR and on macOS weekly in `exam.yml`. On Windows a
 subset of tests runs, listed in `windows-lib-tests.yml`; the full Rust suite does not. A Linux result, an
 emulated run or a WSL run does not stand in for native macOS or Windows. Native runs check out
-one immutable SHA and stay on it while development moves on, keep `CARGO_BUILD_JOBS=1` and the
-heavy guard on the command, run commands serially with zero retries, and record the toolchain,
+one immutable SHA and stay on it while development moves on, keep `CARGO_BUILD_JOBS=1` on the
+command, run commands serially with zero retries, and record the toolchain,
 commands and first results. A compile that times out means the tests did not run, not that
 they failed or passed. Use [`scripts/capture-nextest-evidence.py`](./scripts/capture-nextest-evidence.py)
 (nextest 0.9.154, Python 3.11+) to keep each command's original JUnit report. The current
@@ -150,7 +150,7 @@ establish workspace acceptance, and the result is **Rosetta-translated**: it say
 native Intel speed.
 
 ```sh
-bash "$HOME/.codex/scripts/heavy-guard.sh" -- python3 scripts/run-rosetta-nextest.py \
+python3 scripts/run-rosetta-nextest.py \
   --source-sha "$(git rev-parse HEAD)" --output /absolute/new/evidence-directory \
   --qualification-root /absolute/owned/qualification-root \
   --expected-tests 1 --expected-test-name unconfirmed_shutdown_retains_the_private_dir \

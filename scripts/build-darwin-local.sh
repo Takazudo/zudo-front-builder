@@ -24,8 +24,6 @@
 # Environment:
 #   ZFB_X64_NODE     x64 Node >=24 executable for the Rosetta addon smoke (required)
 #   CARGO_BUILD_JOBS honored by cargo and recorded in the receipt (set 1 on a low-memory Mac)
-#   HEAVY_GUARD      heavy-guard executable; default $HOME/.claude/scripts/heavy-guard.sh,
-#                    then $HOME/.codex/scripts/heavy-guard.sh, else run directly
 #   RUSTUP_TOOLCHAIN process-local toolchain pin (never rustup default/override)
 set -euo pipefail
 
@@ -139,23 +137,6 @@ if cargo --version 2>/dev/null | grep -q '(Homebrew)'; then
   export PATH="$toolchain_bin:$PATH"
 fi
 
-heavy() {
-  local guard="${HEAVY_GUARD:-}" candidate
-  if [[ -z "$guard" ]]; then
-    for candidate in "$HOME/.claude/scripts/heavy-guard.sh" "$HOME/.codex/scripts/heavy-guard.sh"; do
-      if [[ -x "$candidate" ]]; then
-        guard="$candidate"
-        break
-      fi
-    done
-  fi
-  if [[ -n "$guard" ]]; then
-    "$guard" -- "$@"
-  else
-    "$@"
-  fi
-}
-
 for target in "${TARGETS[@]}"; do
   rustup target add "$target"
 done
@@ -179,9 +160,9 @@ for target in "${TARGETS[@]}"; do
     x86_64-apple-darwin) carrier=darwin-x64 ;;
   esac
   echo "==> cargo build -p zfb --release --target $target"
-  ZFB_RELEASE_VERSION="$version" heavy cargo build -p zfb --release --target "$target"
+  ZFB_RELEASE_VERSION="$version" cargo build -p zfb --release --target "$target"
   echo "==> CSS addon for $target"
-  heavy bash scripts/build-css-node.sh "$target" cargo
+  bash scripts/build-css-node.sh "$target" cargo
 
   archive="zfb-${version}-${target}.tar.gz"
   addon="zfb-css-${version}-${target}.node"

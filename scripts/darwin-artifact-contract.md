@@ -56,9 +56,7 @@ ZFB_X64_NODE=/path/to/x64/node \
   Node. `--check-only` stops after the argument and source-binding refusals.
 - Builds serially, one target and one command at a time:
   `ZFB_RELEASE_VERSION={v} cargo build -p zfb --release --target {triple}` and
-  `scripts/build-css-node.sh {triple} cargo`, each through the heavy guard
-  (`HEAVY_GUARD`, else `$HOME/.claude/scripts/heavy-guard.sh`, else
-  `$HOME/.codex/scripts/heavy-guard.sh`, else direct). `CARGO_BUILD_JOBS` is
+  `scripts/build-css-node.sh {triple} cargo`. `CARGO_BUILD_JOBS` is
   honored and recorded. The toolchain stays process-local (`RUSTUP_TOOLCHAIN` or
   the checkout's `rust-toolchain.toml`); the script never runs `rustup default`
   or `rustup override`. It fails if the build modified the checkout.
