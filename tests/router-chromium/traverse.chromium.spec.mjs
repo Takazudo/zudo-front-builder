@@ -685,3 +685,138 @@ test("three documents ?page=1#item → ?page=2#item → ?page=3: repeated Back/F
   }
   expect(errors).toEqual([]);
 });
+
+// #5387: Back has already moved the URL when preparation fails. Assigning that
+// same fragment can fire another popstate in B instead of loading A.
+for (const failure of ["missing router", "prevented preparation", "failed fetch"]) {
+  for (const hash of ["#frag-target", ""]) {
+    test(`#5387 Back to A${hash} after soft B loads one document (${failure}) and keeps Forward`, async ({
+      page,
+    }) => {
+      const path = "/frag-a.html";
+      await page.goto(path + hash);
+      await waitForInitialLoad(page);
+      if (hash) await waitForFragmentSettled(page);
+      const a = page.url();
+      const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
+      await softNavTo(page, "#to-frag-b");
+      await expectFragmentPageB(page);
+      await expect(page).toHaveTitle("Fragment B");
+      expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original);
+      const b = page.url();
+      const length = await page.evaluate(() => history.length);
+
+      // Bound the unfixed loop even when preparation never reaches fetch.
+      // Flag a second popstate in this document so the test fails immediately.
+      await page.evaluate((prevent) => {
+        let traversed = false;
+        window.addEventListener(
+          "popstate",
+          (event) => {
+            if (traversed) {
+              event.stopImmediatePropagation();
+              document.documentElement.dataset.loop = "true";
+            }
+            traversed = true;
+          },
+          { capture: true },
+        );
+        document.addEventListener("zfb:before-preparation", (event) => {
+          sessionStorage.setItem("back-preparation", /** @type {any} */ (event).navigationType);
+          if (prevent) event.preventDefault();
+        });
+      }, failure === "prevented preparation");
+
+      const requests = [];
+      await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+          const type = route.request().resourceType();
+          requests.push(type);
+          if (requests.length > 2 || (type === "fetch" && failure === "failed fetch")) {
+            return route.abort();
+          }
+          if (failure !== "missing router") return route.continue();
+          const response = await route.fetch();
+          const body = (await response.text())
+            .replace(/<meta name="zfb-view-transitions-enabled"[^>]*>/, "")
+            .replace(/<script type="module">[\s\S]*?<\/script>/, "");
+          return route.fulfill({ response, body });
+        },
+      );
+
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForFunction(
+        (id) =>
+          document.documentElement.dataset.loop ||
+          (/** @type {any} */ (window).__docId !== id &&
+            document.readyState === "complete" &&
+            document.querySelector("#a-only")),
+        original,
+      );
+      await expect(page).toHaveURL(a);
+      await expect(page).toHaveTitle("Fragment A");
+      await expect(page.locator("#a-only")).toBeVisible();
+      await expect(page.locator("#b-only")).toHaveCount(0);
+      expect(await page.evaluate(() => sessionStorage.getItem("back-preparation"))).toBe(
+        "traverse",
+      );
+      expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(original);
+      expect(await page.evaluate(() => history.length)).toBe(length);
+      expect(requests).toEqual(
+        failure === "prevented preparation" ? ["document"] : ["fetch", "document"],
+      );
+      if (hash) await waitForFragmentSettled(page);
+
+      await page.goForward({ waitUntil: "commit" });
+      await expect(page).toHaveURL(b);
+      await expect(page).toHaveTitle("Fragment B");
+      await expectFragmentPageB(page);
+      await expect(page.locator("#b-only")).toBeVisible();
+      expect(await page.evaluate(() => history.length)).toBe(length);
+    });
+  }
+}
+
+test("#5387 a navigation started by the abort listener wins over prevented Back", async ({
+  page,
+}) => {
+  await page.goto("/frag-a.html#frag-target");
+  await waitForInitialLoad(page);
+  await waitForFragmentSettled(page);
+  const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
+  await softNavTo(page, "#to-frag-b");
+  await expectFragmentPageB(page);
+  const before = await seqNow(page);
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() || new URL(request.url()).pathname === "/frag-a.html") {
+      requests.push(request.url());
+    }
+  });
+  await page.evaluate(async () => {
+    const { navigate } = await import("/dist/client-router/router.js");
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener(
+      "zfb:navigation-aborted",
+      () => {
+        void navigate("/list.html?page=2");
+      },
+      { once: true },
+    );
+  });
+  await page.goBack({ waitUntil: "commit" });
+  await waitForNavDone(page, before);
+  await expectListPage(page, 2);
+  await expect(page).toHaveTitle("List page 2");
+  await expect(page.locator("#page")).toBeVisible();
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original);
+  expect(await eventNamesSince(page, before)).toEqual([
+    "zfb:before-preparation",
+    "zfb:navigation-aborted",
+    ...FULL_SWAP,
+  ]);
+  expect(requests).toEqual([]);
+});

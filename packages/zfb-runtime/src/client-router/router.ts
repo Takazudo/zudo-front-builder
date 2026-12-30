@@ -993,11 +993,16 @@ async function transition(
     defaultLoader,
   );
   if (prepEvent.defaultPrevented || prepEvent.signal.aborted) {
-    if (currentNavigation === mostRecentNavigation) mostRecentNavigation = undefined;
+    // Keep this navigation registered during dispatch so a synchronous
+    // navigate() from an abort listener can supersede the browser fallback.
     notifyNavigationAborted(currentNavigation);
+    if (currentNavigation !== mostRecentNavigation) return;
+    mostRecentNavigation = undefined;
     if (!prepEvent.signal.aborted && !submittedRequestUnusable) {
-      // not aborted -> delegate to browser
-      location.href = to.href;
+      // Traversal already moved the address. Assigning the same fragment can
+      // fire another popstate in the old document and repeat preparation.
+      if (navigationType === "traverse" && to.href === location.href) location.reload();
+      else location.href = to.href;
     }
     // and / or exit
     return;
@@ -1299,6 +1304,13 @@ export async function navigate(href: string, options?: Options) {
   // send a GET without it, so it keeps the routed (simulated) path.
   if (!routerEligible() && !options?.formData) {
     const url = new URL(href, location.href);
+    // This path skips transition(), but a document load started by an abort
+    // listener still supersedes the pending fallback. Aborting can re-enter too.
+    if (mostRecentNavigation) {
+      const navigation = abortAndRecreateMostRecentNavigation();
+      if (navigation !== mostRecentNavigation) return;
+      mostRecentNavigation = undefined;
+    }
     // Honor the history option on the full-load fallback path: "replace"
     // must not leave a back-button entry, so use location.replace().
     if (options?.history === "replace") {
