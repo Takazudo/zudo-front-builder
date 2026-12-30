@@ -94,6 +94,8 @@ type Navigation = {
   // The early write gave this navigation its own entry (pushed, or inherited
   // from a superseded navigation) before its page was rendered (#5135).
   ownsEarlyEntry: boolean;
+  // Submit listeners later in the same dispatch can still cancel the default.
+  nativeSubmits?: SubmitEvent[];
 };
 type Transition = {
   // The view transitions object (API and simulation)
@@ -118,8 +120,11 @@ const inBrowser = typeof document !== "undefined";
 
 export const supportsViewTransitions = inBrowser && !!document.startViewTransition;
 
-export const transitionEnabledOnThisPage = () =>
-  inBrowser && !!document.querySelector('[name="zfb-view-transitions-enabled"]');
+function hasRouterMarker(page: Document): boolean {
+  return !!page.head?.querySelector('meta[name="zfb-view-transitions-enabled"]');
+}
+
+export const transitionEnabledOnThisPage = () => inBrowser && hasRouterMarker(document);
 
 // A deployment promise for the lifetime of shared entries, including reloads
 // and error responses. Seeing the router on today's response alone is insufficient.
@@ -128,7 +133,7 @@ function guaranteesRecovery(page: Document = document): boolean {
   return (
     declarations?.length === 1 &&
     declarations[0]?.getAttribute("content") === "guaranteed" &&
-    !!page.querySelector('[name="zfb-view-transitions-enabled"]')
+    hasRouterMarker(page)
   );
 }
 
@@ -707,6 +712,7 @@ export function syncHistoryEntry(url: string | URL, options: SyncHistoryEntryOpt
   // A tolerated srcdoc restriction did not move the URL, so neither does this.
   if (write.outcome === "committed") {
     originalLocation = to;
+    setScrollSaveSuspended(false);
     // The app now owns the current entry: never replace it as a stranded one (#5135).
     strandedEarlyEntry = false;
   }
@@ -805,6 +811,10 @@ async function updateDOM(
   // A newer navigation or popstate may have won after preparation/history
   // commit but before the update callback started.
   if (preparationEvent.signal.aborted) return finishAbortedUpdate();
+  if (!historyCommit.stillOwnsEntry()) {
+    if (currentNavigation === mostRecentNavigation) setScrollSaveSuspended(false);
+    return finishAbortedUpdate();
+  }
 
   let rejectedWrite = undefined as RejectedLocationWrite | undefined;
   const swapResult = await doSwap(
@@ -815,6 +825,9 @@ async function updateDOM(
       // Teardown and swap are a synchronous point-of-no-return. doSwap checks
       // the signal after the animation await and invokes this callback only for
       // a navigation that still owns the commit.
+      // Raw history writes need not emit popstate. Recheck after listeners
+      // and the animation await, before the synchronous DOM commit.
+      if (!historyCommit.stillOwnsEntry()) return false;
       // A before-swap listener can replace the prepared document or retarget
       // its URL. Never install an uncooperative document over shared history.
       if (
@@ -858,6 +871,8 @@ async function updateDOM(
     },
   );
   if (!swapResult.swapped) {
+    if (currentNavigation === mostRecentNavigation && !historyCommit.stillOwnsEntry())
+      setScrollSaveSuspended(false);
     if (rejectedWrite) {
       abandonNavigation(
         currentNavigation,
@@ -896,6 +911,7 @@ function notifyNavigationAborted(navigation: Navigation): void {
 type RejectedLocationWrite = Extract<LocationWrite, { status: "rejected" }>;
 
 type HistoryCommitPlan = {
+  stillOwnsEntry: () => boolean;
   early: EarlyCommit;
   // The swap runs inside a native startViewTransition update callback.
   insideNativeViewTransition: boolean;
@@ -931,7 +947,7 @@ function abandonNavigation(
   // page; this one must not load over it.
   if (navigation.controller.signal.aborted) return;
   if (navigation === mostRecentNavigation) mostRecentNavigation = undefined;
-  if (!recoverByDocumentLoad) return;
+  if (!recoverByDocumentLoad || hasNativeSubmit(navigation)) return;
   if (write.replace) location.replace(to.href);
   else location.href = to.href;
 }
@@ -979,6 +995,12 @@ async function transition(
     historyState !== undefined ? window.navigation?.currentEntry?.id : undefined;
   const traversalState = historyState !== undefined ? history.state : undefined;
   const traversalURL = location.href;
+  const stillOwnsEntry = () =>
+    historyState === undefined ||
+    (traversalURL === location.href &&
+      (traversalEntry !== undefined
+        ? traversalEntry === window.navigation?.currentEntry?.id
+        : traversalState === history.state));
   const currentNavigation = abortAndRecreateMostRecentNavigation();
   // A traversal has already moved the browser off any stranded early entry.
   if (historyState !== undefined) strandedEarlyEntry = false;
@@ -1042,6 +1064,12 @@ async function transition(
     options.formData,
     defaultLoader,
   );
+  if (!stillOwnsEntry() && currentNavigation === mostRecentNavigation) {
+    mostRecentNavigation = undefined;
+    setScrollSaveSuspended(false);
+    notifyNavigationAborted(currentNavigation);
+    return;
+  }
   // Recheck both ends after custom loaders and redirects. Existing traversals
   // must remain recoverable during migration; they create no shared entries.
   if (
@@ -1064,7 +1092,15 @@ async function transition(
     notifyNavigationAborted(currentNavigation);
     if (currentNavigation !== mostRecentNavigation) return;
     mostRecentNavigation = undefined;
+    // A refused document load leaves the old DOM in the traversed entry.
+    // Keep all saves suspended (including doPreparation) until a real commit
+    // or a subsequent traversal transfers ownership of the visible page.
+    if (!stillOwnsEntry()) {
+      setScrollSaveSuspended(false);
+      return;
+    }
     if (
+      !hasNativeSubmit(currentNavigation) &&
       !prepEvent.signal.aborted &&
       !submittedRequestUnusable &&
       !options.formData &&
@@ -1073,16 +1109,10 @@ async function transition(
       // Traversal already moved the address. Assigning the same fragment can
       // fire another popstate in the old document and repeat preparation.
       if (navigationType === "traverse") {
-        setScrollSaveSuspended(false);
-        const sameEntry =
-          traversalEntry !== undefined
-            ? traversalEntry === window.navigation?.currentEntry?.id
-            : traversalState === history.state;
-        if (sameEntry && traversalURL === location.href) location.reload();
-      } else if (options.history === "replace") location.replace(to.href);
+        location.reload();
+      } else if (options.history === "replace" || strandedEarlyEntry) location.replace(to.href);
       else location.href = to.href;
     }
-    // and / or exit
     return;
   }
 
@@ -1161,7 +1191,7 @@ async function transition(
     // Refuse an unusable response before preloading its styles. Check again
     // after preparation in case a custom loader replaces the document.
     if (
-      !preparationEvent.newDocument.querySelector('[name="zfb-view-transitions-enabled"]') ||
+      !hasRouterMarker(preparationEvent.newDocument) ||
       (navigationType !== "traverse" &&
         !mayShareEntry(
           from,
@@ -1207,8 +1237,12 @@ async function transition(
 
   const currentTransition = await abortAndRecreateMostRecentTransition();
 
-  if (prepEvent.signal.aborted) {
-    if (currentNavigation === mostRecentNavigation) mostRecentNavigation = undefined;
+  if (prepEvent.signal.aborted || !stillOwnsEntry()) {
+    if (currentNavigation === mostRecentNavigation) {
+      mostRecentNavigation = undefined;
+      setScrollSaveSuspended(false);
+    }
+    if (currentTransition === mostRecentTransition) mostRecentTransition = undefined;
     notifyNavigationAborted(currentNavigation);
     return;
   }
@@ -1240,12 +1274,17 @@ async function transition(
   // We use prepEvent.to (redirects are already resolved into it during
   // preparation) and write before the swap, while document.title is still the
   // old page's title — so the back entry keeps the correct (old-page) title.
-  // Writing here also covers the non-VT fallback path below in one place.
+  // Simulated cross-page fragment swaps defer the write (see below).
   //
   // Traverse (popstate) navigations carry historyState: the browser has already
   // moved, so they must NOT create a new entry here.
   let early: EarlyCommit = "none";
-  if (!submittedForm) {
+  // A simulated swap can defer a fragment write until after before-swap.
+  // A veto then hands the URL to the browser from the original document,
+  // avoiding a same-fragment replacement of an unrendered early entry.
+  const deferFragment =
+    !useNativeViewTransition && hasFragment(prepEvent.to) && !samePage(from, prepEvent.to);
+  if (!submittedForm && !deferFragment) {
     const write = writeLocationEntry(prepEvent.to, options, historyState, "none", false);
     if (write.status === "rejected") {
       // Nothing has been swapped or started yet: release the transition slot
@@ -1258,6 +1297,7 @@ async function transition(
     if (write.status === "committed" && write.ownsEntry) currentNavigation.ownsEarlyEntry = true;
   }
   const historyCommit: HistoryCommitPlan = {
+    stillOwnsEntry,
     early,
     insideNativeViewTransition: useNativeViewTransition,
     recoverByDocumentLoad: !submittedForm,
@@ -1411,9 +1451,9 @@ export async function navigate(href: string, options?: Options) {
       if (navigation !== mostRecentNavigation) return;
       mostRecentNavigation = undefined;
     }
-    // Honor the history option on the full-load fallback path: "replace"
-    // must not leave a back-button entry, so use location.replace().
-    if (options?.history === "replace") {
+    // Consume the superseded push just as a soft winner would. A refused
+    // document load leaves that unrendered entry available to its successor.
+    if (options?.history === "replace" || strandedEarlyEntry) {
       location.replace(url.href);
     } else {
       location.href = url.href;
@@ -2002,6 +2042,18 @@ function handleClick(ev: MouseEvent): void {
   });
 }
 
+function hasNativeSubmit(navigation: Navigation): boolean {
+  return (
+    navigation.nativeSubmits?.some(
+      (event) =>
+        !event.defaultPrevented &&
+        isHtmlFormElement(event.target) &&
+        isConnectedNode(event.target) &&
+        inThisDocument(event.target),
+    ) ?? false
+  );
+}
+
 function handleSubmit(ev: SubmitEvent): void {
   const form = ev.target;
   // A plain Event (not a SubmitEvent) has no submitter property at all.
@@ -2017,19 +2069,7 @@ function handleSubmit(ev: SubmitEvent): void {
   // Named or id'd controls shadow form instance properties (tagName, dataset,
   // getAttribute, action, ...), so classify by brand and read content attributes.
   // https://html.spec.whatwg.org/multipage/forms.html#the-form-element
-  if (
-    !isHtmlFormElement(form) ||
-    ev.defaultPrevented ||
-    contentAttribute(form, "data-zfb-reload") !== null ||
-    clickedWithKeys ||
-    // A page that became ineligible (no native view transitions, fallback
-    // "none", e.g. after a soft navigation) would only get a document load
-    // from navigate(), which turns a POST into a GET; leave it native.
-    !routerEligible() ||
-    !guaranteesRecovery()
-  ) {
-    return;
-  }
+  if (!isHtmlFormElement(form) || ev.defaultPrevented || clickedWithKeys) return;
 
   const formAction = contentAttribute(form, "action");
   const target =
@@ -2052,6 +2092,18 @@ function handleSubmit(ev: SubmitEvent): void {
   // The "dialog" method is a special keyword used within <dialog> elements —
   // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fs-method
   if (method === "dialog") return;
+
+  // Observe same-context native ownership without preventing submission.
+  // Check defaultPrevented only after the nested submit dispatch completes.
+  if (mostRecentNavigation?.abortEventEmitted) {
+    (mostRecentNavigation.nativeSubmits ??= []).push(ev);
+  }
+  if (
+    contentAttribute(form, "data-zfb-reload") !== null ||
+    !routerEligible() ||
+    !guaranteesRecovery()
+  )
+    return;
 
   const rawAction = submitter?.getAttribute("formaction") ?? formAction;
   // Empty actions use the document URL, not its base URL (including for an empty override).

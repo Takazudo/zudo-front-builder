@@ -932,3 +932,51 @@ test("#5387 a navigation started by the abort listener wins over prevented Back"
   ]);
   expect(requests).toEqual([]);
 });
+
+test("#5387 a native POST started by the abort listener wins over prevented Back", async ({
+  page,
+}) => {
+  await page.goto("/frag-a.html#frag-target");
+  await waitForInitialLoad(page);
+  await waitForFragmentSettled(page);
+  const initial = await page.evaluate(() => /** @type {any} */ (window).__docId);
+  await softNavTo(page, "#to-frag-b");
+  await expectFragmentPageB(page);
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(initial);
+  const requests = [];
+  await page.route(
+    (url) => ["/frag-a.html", "/search-results.html"].includes(url.pathname),
+    (route) => {
+      const request = route.request();
+      requests.push([
+        request.resourceType(),
+        request.method(),
+        new URL(request.url()).pathname,
+        request.postData(),
+      ]);
+      if (requests.length > 1 || request.method() !== "POST") return route.abort();
+      return route.continue();
+    },
+  );
+  await page.evaluate(() => {
+    const form = document.createElement("form");
+    form.action = "/search-results.html";
+    form.method = "post";
+    form.setAttribute("data-zfb-reload", "");
+    const input = document.createElement("input");
+    input.name = "note";
+    input.value = "once";
+    form.append(input);
+    document.body.append(form);
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener("zfb:navigation-aborted", () => form.requestSubmit(), { once: true });
+  });
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page).toHaveURL(/\/search-results\.html$/);
+  await expect(page).toHaveTitle(/Search Results/i);
+  await expect(page.locator("h1")).toHaveText(/Search Results/i);
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(initial);
+  expect(requests).toEqual([["document", "POST", "/search-results.html", "note=once"]]);
+});

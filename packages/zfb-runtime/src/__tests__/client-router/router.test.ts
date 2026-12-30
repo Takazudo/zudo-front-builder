@@ -1718,23 +1718,25 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
       ).toEqual([]);
     });
 
-    it.each(["raw", "sync"])("a %s change during traversal owns the new UI", async (mode) => {
-      const b = await seedFragmentThenB(fetchFragmentPages());
-      document.addEventListener(
-        "zfb:before-preparation",
-        () => {
-          if (mode === "raw") history.pushState({ modal: true }, "", "/frag-b#modal");
-          else syncHistoryEntry("/frag-b#modal", { state: { modal: true } });
-        },
-        { once: true },
-      );
-      traverseTo("/frag-a#section", { ...b, index: b.index - 1 });
-      await drainHappyDom();
-      expect(location.pathname + location.hash).toBe("/frag-b#modal");
-      expect(history.state.modal).toBe(true);
-      expect(document.title).toBe("Frag B");
-      expect(document.querySelector("#b-only")).not.toBeNull();
-    });
+    for (const stage of ["zfb:before-preparation", "zfb:before-swap"]) {
+      it.each(["raw", "sync"])(`a %s change during ${stage} owns the new UI`, async (mode) => {
+        const b = await seedFragmentThenB(fetchFragmentPages());
+        document.addEventListener(
+          stage,
+          () => {
+            if (mode === "raw") history.pushState({ modal: true }, "", "/frag-b#modal");
+            else syncHistoryEntry("/frag-b#modal", { state: { modal: true } });
+          },
+          { once: true },
+        );
+        traverseTo("/frag-a#section", { ...b, index: b.index - 1 });
+        await drainHappyDom();
+        expect(location.pathname + location.hash).toBe("/frag-b#modal");
+        expect(history.state.modal).toBe(true);
+        expect(document.title).toBe("Frag B");
+        expect(document.querySelector("#b-only")).not.toBeNull();
+      });
+    }
 
     it("a late veto must precede sharing a fragment destination", async () => {
       await seedFragmentThenB(fetchFragmentPages());
@@ -1777,6 +1779,9 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
     });
 
     it("a named body input cannot opt the document in", async () => {
+      // A previous captured document load did not actually leave the page.
+      // Start from a committed, app-owned entry with no pending early push.
+      syncHistoryEntry("/review-base", { replace: true });
       const html = pageHtml("Unsafe", '<input name="zfb-view-transitions-enabled">').replace(
         '<meta name="zfb-view-transitions-enabled" content="true">',
         "",
