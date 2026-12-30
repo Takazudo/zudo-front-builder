@@ -959,3 +959,33 @@ describe("null-state traversal supersedes pending navigation", () => {
     },
   );
 });
+
+it.each(["/review-a#part", "/review-a"])("native late veto diagnostic %s", async (target) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
+  );
+  loads = captureDocumentLoads();
+  const length = history.length;
+  document.addEventListener(
+    "zfb:before-swap",
+    (event) => {
+      (event as Event & { newDocument: Document }).newDocument.head
+        .querySelector('[name="zfb-traversal-recovery"]')!
+        .remove();
+    },
+    { once: true },
+  );
+  await navigate(target);
+  expect({
+    added: history.length - length,
+    pathname: location.pathname,
+    assigned: loads.assigned,
+    replaced: loads.replaced,
+  }).toEqual({
+    added: 0,
+    pathname: "/",
+    assigned: [new URL(target, location.href).href],
+    replaced: [],
+  });
+});
