@@ -1697,6 +1697,128 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
     );
   }
 
+  describe("review regressions (#5387)", () => {
+    it("a refused reload keeps A's scroll through the next navigation", async () => {
+      const fetchMock = fetchFragmentPages();
+      const b = await seedFragmentThenB(fetchMock);
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      document.addEventListener("zfb:before-preparation", (e) => e.preventDefault(), {
+        once: true,
+      });
+      traverseTo("/frag-a#section", { ...b, index: b.index - 1, scrollY: 762, app: 42 });
+      await drainHappyDom();
+      expect(reload).toHaveBeenCalledOnce();
+      expect(history.state.scrollY).toBe(762);
+      const writes = vi.spyOn(history, "replaceState");
+      fetchMock.mockResolvedValueOnce(htmlResponse(pageHtml("C", "C")));
+      await navigate("/review-c");
+      expect(document.title).toBe("C");
+      expect(
+        writes.mock.calls.filter(([state]) => state?.app === 42 && state.scrollY !== 762),
+      ).toEqual([]);
+    });
+
+    it.each(["raw", "sync"])("a %s change during traversal owns the new UI", async (mode) => {
+      const b = await seedFragmentThenB(fetchFragmentPages());
+      document.addEventListener(
+        "zfb:before-preparation",
+        () => {
+          if (mode === "raw") history.pushState({ modal: true }, "", "/frag-b#modal");
+          else syncHistoryEntry("/frag-b#modal", { state: { modal: true } });
+        },
+        { once: true },
+      );
+      traverseTo("/frag-a#section", { ...b, index: b.index - 1 });
+      await drainHappyDom();
+      expect(location.pathname + location.hash).toBe("/frag-b#modal");
+      expect(history.state.modal).toBe(true);
+      expect(document.title).toBe("Frag B");
+      expect(document.querySelector("#b-only")).not.toBeNull();
+    });
+
+    it("a late veto must precede sharing a fragment destination", async () => {
+      await seedFragmentThenB(fetchFragmentPages());
+      const length = history.length;
+      const { assigned, replaced } = captureLoads();
+      document.addEventListener(
+        "zfb:before-swap",
+        (e) => {
+          (e as Event & { newDocument: Document }).newDocument.head
+            .querySelector('[name="zfb-traversal-recovery"]')!
+            .remove();
+        },
+        { once: true },
+      );
+      await navigate("/frag-a#section");
+      expect(document.title).toBe("Frag B");
+      expect(history.length).toBe(length);
+      expect(location.pathname).toBe("/frag-b");
+      expect(assigned).toEqual([new URL("/frag-a#section", location.href).href]);
+      expect(replaced).toEqual([]);
+    });
+
+    it("a hard winner consumes the early push", async () => {
+      await seedFragmentThenB(fetchFragmentPages());
+      const { assigned, replaced } = captureLoads();
+      let winner: Promise<void> | undefined;
+      document.addEventListener(
+        "zfb:before-swap",
+        () => {
+          document.head.querySelector('[name="zfb-traversal-recovery"]')!.remove();
+          winner = navigate("/review-winner");
+        },
+        { once: true },
+      );
+      await navigate("/frag-a");
+      expect(winner).toBeDefined();
+      await winner;
+      expect(assigned).toEqual([]);
+      expect(replaced).toEqual([new URL("/review-winner", location.href).href]);
+    });
+
+    it("a named body input cannot opt the document in", async () => {
+      const html = pageHtml("Unsafe", '<input name="zfb-view-transitions-enabled">').replace(
+        '<meta name="zfb-view-transitions-enabled" content="true">',
+        "",
+      );
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => htmlResponse(html)),
+      );
+      const { assigned } = captureLoads();
+      await navigate("/review-malformed");
+      expect(assigned).toEqual([new URL("/review-malformed", location.href).href]);
+      expect(document.title).not.toBe("Unsafe");
+    });
+
+    it.each(["native", "cancelled", "other target"])(
+      "abort listener starts a %s POST",
+      async (mode) => {
+        await seedFragmentThenB(fetchFragmentPages());
+        const form = document.createElement("form");
+        form.action = "/review-submit";
+        form.method = "post";
+        form.setAttribute("data-zfb-reload", "");
+        if (mode === "other target") form.target = "_blank";
+        document.body.append(form);
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        if (mode === "cancelled")
+          document.addEventListener("submit", (e) => e.preventDefault(), { once: true });
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        document.addEventListener("zfb:before-preparation", (e) => e.preventDefault(), {
+          once: true,
+        });
+        document.addEventListener("zfb:navigation-aborted", () => form.dispatchEvent(event), {
+          once: true,
+        });
+        traverseTo("/frag-a#section", null);
+        await drainHappyDom();
+        expect(event.defaultPrevented).toBe(mode === "cancelled");
+        expect(reload).toHaveBeenCalledTimes(mode === "native" ? 0 : 1);
+      },
+    );
+  });
+
   it("Back from a soft-navigated page to a browser-created A#fragment entry restores A", async () => {
     const fetchMock = fetchFragmentPages();
     await seedFragmentThenB(fetchMock);
