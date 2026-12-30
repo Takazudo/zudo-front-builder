@@ -71,6 +71,10 @@ function enableTransitions(): void {
   meta.setAttribute("name", "zfb-view-transitions-enabled");
   meta.setAttribute("content", "true");
   document.head.appendChild(meta);
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    '<meta name="zfb-traversal-recovery" content="guaranteed">',
+  );
 }
 
 // The per-test recorder replaces document.startViewTransition with an
@@ -132,7 +136,7 @@ function htmlResponse(body: string): Response {
 }
 function pageHtml(title: string, mainContent: string): string {
   return `<!doctype html><html><head>
-    <meta name="zfb-view-transitions-enabled" content="true">
+    <meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true">
     <title>${title}</title>
   </head><body><main>${mainContent}</main></body></html>`;
 }

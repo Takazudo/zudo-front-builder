@@ -43,7 +43,7 @@ for (const [name, config] of Object.entries(pages)) {
     join(fixture, `real-islands-${name}.html`),
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>real islands ${name}</title>
-<meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
+<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
 <script type="importmap">{"imports":{"@takazudo/zfb/runtime":"/zfb-dist/runtime.js"}}</script>
 </head><body><nav>${nav}</nav><h1>real islands ${name}</h1>${header}
 <script type="module" src="/real-islands-bootstrap.js"></script></body></html>`,
@@ -79,7 +79,7 @@ for (const [name, config] of Object.entries(sdkPages)) {
     join(fixture, `real-islands-sdk-${name}.html`),
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>SDK persistence ${name}</title>
-<meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
+<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
 <script type="importmap">{"imports":{"@takazudo/zfb/runtime":"/zfb-dist/runtime.js"}}</script>
 </head><body><nav>${sdkNav}</nav><h1>SDK persistence ${name}</h1><main>${persistedIslands}</main>
 <script type="module" src="/real-islands-bootstrap.js"></script></body></html>`,
@@ -110,7 +110,7 @@ for (const [layout, labels] of Object.entries({
       join(fixture, `real-islands-pending-${layout}-${name}.html`),
       `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>pending ${layout} ${name}</title>
-<meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
+<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
 <script type="importmap">{"imports":{"@takazudo/zfb/runtime":"/zfb-dist/runtime.js"}}</script>
 </head><body><nav>${nav}</nav><h1>pending ${layout} ${name}</h1>
 <header data-zfb-transition-persist="pending-header"><div style="height: 2000px"></div>${pending}</header>

@@ -121,6 +121,33 @@ export const supportsViewTransitions = inBrowser && !!document.startViewTransiti
 export const transitionEnabledOnThisPage = () =>
   inBrowser && !!document.querySelector('[name="zfb-view-transitions-enabled"]');
 
+// A deployment promise for the lifetime of shared entries, including reloads
+// and error responses. Seeing the router on today's response alone is insufficient.
+function guaranteesRecovery(page: Document = document): boolean {
+  const declarations = page.head?.querySelectorAll('meta[name="zfb-traversal-recovery"]');
+  return (
+    declarations?.length === 1 &&
+    declarations[0]?.getAttribute("content") === "guaranteed" &&
+    !!page.querySelector('[name="zfb-view-transitions-enabled"]')
+  );
+}
+
+function requiresBoundary(target: URL): boolean {
+  if (target.origin !== location.origin) return true;
+  if (guaranteesRecovery()) return false;
+  return (
+    !samePage(new URL(location.href), target) ||
+    (navigationStateSeeded && !samePage(originalLocation, target)) ||
+    currentEntryUnrendered
+  );
+}
+
+function mayShareEntry(from: URL, to: URL, incoming: Document, submission: boolean): boolean {
+  if (to.origin !== location.origin) return false;
+  if (!submission && samePage(from, to)) return true;
+  return guaranteesRecovery() && guaranteesRecovery(incoming);
+}
+
 // A same-page Back/Forward traversal (two history entries sharing pathname +
 // search) is served from the live DOM by the fast-path in transition() — no
 // re-fetch, no re-swap, no lifecycle events. A per-request SSR page
@@ -788,6 +815,23 @@ async function updateDOM(
       // Teardown and swap are a synchronous point-of-no-return. doSwap checks
       // the signal after the animation await and invokes this callback only for
       // a navigation that still owns the commit.
+      // A before-swap listener can replace the prepared document or retarget
+      // its URL. Never install an uncooperative document over shared history.
+      if (
+        historyState === undefined &&
+        !mayShareEntry(
+          preparationEvent.from,
+          event.to,
+          event.newDocument,
+          !historyCommit.recoverByDocumentLoad,
+        )
+      ) {
+        rejectedWrite = {
+          status: "rejected",
+          replace: historyCommit.early === "committed" || options.history === "replace",
+        };
+        return false;
+      }
       assertUniquePersistKeys(document, "current");
       assertUniquePersistKeys(event.newDocument, "incoming");
       // Commit the final URL — a before-swap listener may have changed
@@ -929,6 +973,12 @@ async function transition(
   // e.g. by calling navigate() from a transition event.
   // Invariant: all but the most recent navigation are already aborted.
 
+  // Browser traversal already selected its entry. A callback can replace it
+  // without dispatching another popstate (even at the same URL).
+  const traversalEntry =
+    historyState !== undefined ? window.navigation?.currentEntry?.id : undefined;
+  const traversalState = historyState !== undefined ? history.state : undefined;
+  const traversalURL = location.href;
   const currentNavigation = abortAndRecreateMostRecentNavigation();
   // A traversal has already moved the browser off any stranded early entry.
   if (historyState !== undefined) strandedEarlyEntry = false;
@@ -940,7 +990,7 @@ async function transition(
   // not ours
   if (!transitionEnabledOnThisPage() || location.origin !== to.origin) {
     if (currentNavigation === mostRecentNavigation) mostRecentNavigation = undefined;
-    location.href = to.href;
+    if (!options.formData) location.href = to.href;
     return;
   }
 
@@ -992,16 +1042,44 @@ async function transition(
     options.formData,
     defaultLoader,
   );
+  // Recheck both ends after custom loaders and redirects. Existing traversals
+  // must remain recoverable during migration; they create no shared entries.
+  if (
+    !prepEvent.defaultPrevented &&
+    !prepEvent.signal.aborted &&
+    navigationType !== "traverse" &&
+    !mayShareEntry(
+      from,
+      prepEvent.to,
+      prepEvent.newDocument,
+      !!(options.formData || prepEvent.formData),
+    )
+  ) {
+    if (options.formData || prepEvent.formData) markSubmittedRequestUnusable(prepEvent.to.href);
+    prepEvent.preventDefault();
+  }
   if (prepEvent.defaultPrevented || prepEvent.signal.aborted) {
     // Keep this navigation registered during dispatch so a synchronous
     // navigate() from an abort listener can supersede the browser fallback.
     notifyNavigationAborted(currentNavigation);
     if (currentNavigation !== mostRecentNavigation) return;
     mostRecentNavigation = undefined;
-    if (!prepEvent.signal.aborted && !submittedRequestUnusable) {
+    if (
+      !prepEvent.signal.aborted &&
+      !submittedRequestUnusable &&
+      !options.formData &&
+      !prepEvent.formData
+    ) {
       // Traversal already moved the address. Assigning the same fragment can
       // fire another popstate in the old document and repeat preparation.
-      if (navigationType === "traverse" && to.href === location.href) location.reload();
+      if (navigationType === "traverse") {
+        setScrollSaveSuspended(false);
+        const sameEntry =
+          traversalEntry !== undefined
+            ? traversalEntry === window.navigation?.currentEntry?.id
+            : traversalState === history.state;
+        if (sameEntry && traversalURL === location.href) location.reload();
+      } else if (options.history === "replace") location.replace(to.href);
       else location.href = to.href;
     }
     // and / or exit
@@ -1019,6 +1097,15 @@ async function transition(
   }
   async function defaultLoader(preparationEvent: TransitionBeforePreparationEvent) {
     const href = preparationEvent.to.href;
+    if (
+      (options.formData || preparationEvent.formData) &&
+      (!preparationEvent.formData ||
+        !guaranteesRecovery() ||
+        preparationEvent.to.origin !== location.origin)
+    ) {
+      preparationEvent.preventDefault();
+      return;
+    }
     const init: RequestInit = { signal: preparationEvent.signal };
     if (preparationEvent.formData) {
       init.method = "POST";
@@ -1071,12 +1158,19 @@ async function transition(
     // see https://developer.mozilla.org/en-US/docs/Web/API/DOMParser/parseFromString
     preparationEvent.newDocument.querySelectorAll("noscript").forEach((el) => el.remove());
 
-    // If ClientRouter is not enabled on the incoming page, do a full page load to it.
-    // Unless this was a form submission, in which case we do not want to trigger another mutation.
+    // Refuse an unusable response before preloading its styles. Check again
+    // after preparation in case a custom loader replaces the document.
     if (
-      !preparationEvent.newDocument.querySelector('[name="zfb-view-transitions-enabled"]') &&
-      !preparationEvent.formData
+      !preparationEvent.newDocument.querySelector('[name="zfb-view-transitions-enabled"]') ||
+      (navigationType !== "traverse" &&
+        !mayShareEntry(
+          from,
+          preparationEvent.to,
+          preparationEvent.newDocument,
+          !!preparationEvent.formData,
+        ))
     ) {
+      if (preparationEvent.formData) markSubmittedRequestUnusable(href);
       preparationEvent.preventDefault();
       return;
     }
@@ -1300,10 +1394,16 @@ export async function navigate(href: string, options?: Options) {
     }
     return;
   }
-  // A formData navigation is a request body, not a URL: a document load would
-  // send a GET without it, so it keeps the routed (simulated) path.
-  if (!routerEligible() && !options?.formData) {
-    const url = new URL(href, location.href);
+  const url = new URL(href, location.href);
+  // An imperative body has no native submitter. Reject before disturbing
+  // another navigation; assigning a URL would silently turn it into a GET.
+  if (options?.formData && (url.origin !== location.origin || !guaranteesRecovery())) {
+    throw new DOMException(
+      "FormData navigation requires guaranteed same-origin traversal recovery",
+      "NotSupportedError",
+    );
+  }
+  if (!options?.formData && (!routerEligible() || requiresBoundary(url))) {
     // This path skips transition(), but a document load started by an abort
     // listener still supersedes the pending fallback. Aborting can re-enter too.
     if (mostRecentNavigation) {
@@ -1323,7 +1423,7 @@ export async function navigate(href: string, options?: Options) {
   // `originalLocation` is seeded by init(); seed it here too so an init-less
   // caller never hands transition() an undefined "from" URL.
   ensureNavigationState();
-  await transition("forward", originalLocation, new URL(href, location.href), options ?? {});
+  await transition("forward", originalLocation, url, options ?? {});
 }
 
 // onPopState, handleClick and handleSubmit are event handlers and cannot await
@@ -1439,6 +1539,9 @@ function derivePopDirection(nextIndex: number, trackedIndex: number): Direction 
 }
 
 const onScrollEnd = () => {
+  // A cancelled traversal handoff may leave B visible at A’s address.
+  // Its scroll must not overwrite the saved position of the unrendered entry.
+  if (currentEntryUnrendered || !samePage(originalLocation, new URL(location.href))) return;
   // NOTE: our "popstate" event handler may call `pushState()` or
   // `replaceState()` and then `scrollTo()`, which will fire "scroll" and
   // "scrollend" events. To avoid redundant work and expensive calls to
@@ -1883,6 +1986,14 @@ function handleClick(ev: MouseEvent): void {
     return;
   }
 
+  // Leave ordinary links to the browser. Explicit replacement and a pending
+  // owner still need navigate() to preserve intent and supersede older work.
+  if (
+    (!routerEligible() || requiresBoundary(new URL(href))) &&
+    !mostRecentNavigation &&
+    linkEl.getAttribute("data-zfb-history") !== "replace"
+  )
+    return;
   ev.preventDefault();
   void navigate(href, {
     // data-zfb-history="replace" opts a link into replaceState instead of pushState.
@@ -1914,7 +2025,8 @@ function handleSubmit(ev: SubmitEvent): void {
     // A page that became ineligible (no native view transitions, fallback
     // "none", e.g. after a soft navigation) would only get a document load
     // from navigate(), which turns a POST into a GET; leave it native.
-    !routerEligible()
+    !routerEligible() ||
+    !guaranteesRecovery()
   ) {
     return;
   }
@@ -1973,6 +2085,7 @@ function handleSubmit(ev: SubmitEvent): void {
   if (entrySubmitter !== null && !isSubmitButtonOf(entrySubmitter, form)) return;
   const formData = new FormData(form, entrySubmitter ?? undefined);
   if (!isConnectedNode(form) || !inThisDocument(form)) return;
+  if (!guaranteesRecovery() || !routerEligible()) return;
   const options: Options = { sourceElement: submitter ?? form };
   if (encoding === null) {
     action.search = urlEncodedFormEntries(formData).toString();
@@ -2025,7 +2138,9 @@ export function init(_options?: InitOptions): void {
   // an ineligible early call (fallback "none" and no native view transitions)
   // must not permanently latch `initialized`, or a later legitimately-eligible
   // init() would no-op forever.
-  if (!routerEligible()) return;
+  // Even without native VT, a participating document must independently
+  // recover existing shared entries. Clicks and forms stay eligibility-gated.
+  if (!routerEligible() && !guaranteesRecovery()) return;
 
   initialized = true;
 

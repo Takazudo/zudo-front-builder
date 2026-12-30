@@ -689,8 +689,10 @@ test("three documents ?page=1#item → ?page=2#item → ?page=3: repeated Back/F
 // #5387: Back has already moved the URL when preparation fails. Assigning that
 // same fragment can fire another popstate in B instead of loading A.
 for (const failure of ["missing router", "prevented preparation", "failed fetch"]) {
-  // A failed fetch or a cancelled preparation cannot tell us whether the
-  // hard response will still have a router. Exercise both deployments.
+  // Only a declared deployment may share entries. Scriptless hard responses
+  // require a native boundary on departure, before a Back can need recovery.
+  const declaration =
+    failure === "missing router" ? "absent" : failure === "failed fetch" ? "duplicate" : "false";
   const variants = [
     { hash: "#frag-target", plain: false, native: false },
     { hash: "", plain: false, native: false },
@@ -704,7 +706,8 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
       : plain
         ? " (routerless, custom state)"
         : "";
-    test(`#5387 Back to A${hash} after soft B loads one document (${failure}) and keeps Forward${variant}`, async ({
+    const journey = plain ? `native B (declaration ${declaration})` : `soft B (${failure})`;
+    test(`#5387 Back to A${hash} after ${journey} loads one document and keeps Forward${variant}`, async ({
       page,
     }) => {
       const path = "/frag-a.html";
@@ -716,21 +719,41 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
         expect(await page.evaluate(() => history.state)).toBeNull();
       }
       if (hash) await waitForFragmentSettled(page);
-      if (plain && !native) {
+      if (!native) {
         await page.evaluate(() =>
           history.replaceState({ ...history.state, app: { draft: 42 } }, ""),
         );
       }
+      if (plain) {
+        await page.evaluate((mode) => {
+          const marker = document.head.querySelector('meta[name="zfb-traversal-recovery"]');
+          if (!marker) throw new Error("missing fixture declaration");
+          if (mode === "absent") marker.remove();
+          else if (mode === "duplicate") marker.after(marker.cloneNode(true));
+          else marker.setAttribute("content", "false");
+        }, declaration);
+      }
       const aState = await page.evaluate(() => history.state);
       const a = page.url();
       const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
-      await softNavTo(page, "#to-frag-b");
+      const beforeLength = await page.evaluate(() => history.length);
+      const outbound = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/frag-b.html")
+          outbound.push(request.resourceType());
+      });
+      if (plain) await page.click("#to-frag-b");
+      else await softNavTo(page, "#to-frag-b");
       await expectFragmentPageB(page);
       await expect(page).toHaveTitle("Fragment B");
-      expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original);
+      expect(outbound).toEqual([plain ? "document" : "fetch"]);
+      const bId = await page.evaluate(() => /** @type {any} */ (window).__docId);
+      expect(bId === original).toBe(!plain);
+      const bState = await page.evaluate(() => history.state);
       const b = page.url();
       const length = await page.evaluate(() => history.length);
 
+      expect(length).toBe(beforeLength + 1);
       // Bound the unfixed loop even when preparation never reaches fetch.
       // Flag a second popstate in this document so the test fails immediately.
       await page.evaluate((prevent) => {
@@ -753,17 +776,20 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
       }, failure === "prevented preparation");
 
       const requests = [];
+      let repeat = false;
       await page.route(
         (url) => url.pathname === path,
         async (route) => {
           const type = route.request().resourceType();
           requests.push(type);
-          if (requests.length > 2 || (type === "fetch" && failure === "failed fetch")) {
+          if (requests.length > 2 || (!repeat && type === "fetch" && failure === "failed fetch")) {
             return route.abort();
           }
-          if (!plain && failure !== "missing router") return route.continue();
+          if (!plain && (repeat || type === "document" || failure !== "missing router"))
+            return route.continue();
           const response = await route.fetch();
           const body = (await response.text())
+            .replace(/<meta name="zfb-traversal-recovery"[^>]*>/, "")
             .replace(/<meta name="zfb-view-transitions-enabled"[^>]*>/, "")
             .replace(/<script type="module">[\s\S]*?<\/script>/, "");
           return route.fulfill({ response, body });
@@ -777,7 +803,7 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
           (/** @type {any} */ (window).__docId !== id &&
             document.readyState === "complete" &&
             document.querySelector("#a-only")),
-        original,
+        bId,
       );
       expect(await page.evaluate(() => document.documentElement.dataset.loop)).toBeUndefined();
       await expect(page).toHaveURL(a);
@@ -792,33 +818,73 @@ for (const failure of ["missing router", "prevented preparation", "failed fetch"
       await expect(page.locator("#a-only")).toBeVisible();
       await expect(page.locator("#b-only")).toHaveCount(0);
       expect(await page.evaluate(() => sessionStorage.getItem("back-preparation"))).toBe(
-        "traverse",
+        plain ? null : "traverse",
       );
       expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(original);
       expect(await page.evaluate(() => history.length)).toBe(length);
       expect(requests).toEqual(
-        failure === "prevented preparation" ? ["document"] : ["fetch", "document"],
+        plain || failure === "prevented preparation" ? ["document"] : ["fetch", "document"],
       );
       if (hash) await waitForFragmentSettled(page);
-
+      if (!plain) {
+        await expect(
+          page.locator('meta[name="zfb-traversal-recovery"][content="guaranteed"]'),
+        ).toHaveCount(1);
+        expect(await page.evaluate(() => history.state)).toMatchObject({
+          index: aState.index,
+          app: { draft: 42 },
+        });
+      }
+      expect(
+        await page.evaluate(
+          () =>
+            document.activeElement === document.body &&
+            document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      if (hash) {
+        const geometry = await page.evaluate(() => {
+          const target = document.querySelector("#frag-target");
+          const nav = document.querySelector("nav");
+          if (!target || !nav) throw new Error("missing fragment or navigation");
+          return {
+            margin: parseFloat(getComputedStyle(target).scrollMarginTop),
+            clear: target.getBoundingClientRect().top >= nav.getBoundingClientRect().bottom,
+            position: getComputedStyle(nav).position,
+          };
+        });
+        expect(geometry).toEqual({ margin: 96, clear: true, position: "fixed" });
+      } else expect(await page.evaluate(() => scrollY)).toBe(0);
+      const recovered = await page.evaluate(() => /** @type {any} */ (window).__docId);
       await page.goForward({ waitUntil: "commit" });
       await expect(page).toHaveURL(b);
       await expect(page).toHaveTitle("Fragment B");
       await expectFragmentPageB(page);
       await expect(page.locator("#b-only")).toBeVisible();
+      expect(await page.evaluate(() => history.state.index)).toBe(bState.index);
+      await page.waitForFunction(
+        () => scrollY === 0 && document.documentElement.scrollWidth <= innerWidth,
+      );
       if (plain) {
-        // A second native Back may reuse A or request its document.
-        requests.length = 0;
-        await page.goBack({ waitUntil: "commit" });
-        await expect(page).toHaveURL(a);
-        await expect(page).toHaveTitle("Fragment A");
-        await expect(page.locator("h1")).toHaveText("Fragment A");
-        await expect(page.locator("#a-only")).toBeVisible();
-        await expect(page.locator("#b-only")).toHaveCount(0);
-        const state = await page.evaluate(() => history.state);
-        if (native) expect(state).toBeNull();
-        else expect(state).toMatchObject({ index: aState.index, app: { draft: 42 } });
+        expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(recovered);
       }
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      // A second Back must retain the destination and its payload. Let the
+      // guaranteed journey use a successful fetch on this pass.
+      repeat = true;
+
+      requests.length = 0;
+      await page.goBack({ waitUntil: "commit" });
+      await expect(page).toHaveURL(a);
+      await expect(page).toHaveTitle("Fragment A");
+      await expect(page.locator("h1")).toHaveText("Fragment A");
+      await expect(page.locator("#a-only")).toBeVisible();
+      await expect(page.locator("#b-only")).toHaveCount(0);
+      const state = await page.evaluate(() => history.state);
+      if (native) expect(state).toBeNull();
+      else expect(state).toMatchObject({ index: aState.index, app: { draft: 42 } });
+      if (hash) await waitForFragmentSettled(page);
+      expect(requests).toEqual([plain ? "document" : "fetch"]);
       expect(await page.evaluate(() => history.length)).toBe(length);
     });
   }

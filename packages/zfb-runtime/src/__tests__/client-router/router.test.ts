@@ -51,6 +51,10 @@ function enableTransitions(): void {
   meta.setAttribute("name", "zfb-view-transitions-enabled");
   meta.setAttribute("content", "true");
   document.head.appendChild(meta);
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    '<meta name="zfb-traversal-recovery" content="guaranteed">',
+  );
 }
 enableTransitions();
 
@@ -146,7 +150,9 @@ function htmlResponse(body: string, init?: ResponseInit): Response {
 }
 
 function pageHtml(title: string, mainContent: string, optIn = true): string {
-  const optInMeta = optIn ? `<meta name="zfb-view-transitions-enabled" content="true">` : "";
+  const optInMeta = optIn
+    ? `<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true">`
+    : "";
   return `<!doctype html><html><head>
     ${optInMeta}
     <title>${title}</title>
@@ -182,7 +188,7 @@ describe("navigate() — happy path with mocked fetch", () => {
     document.body.innerHTML = `<main>old</main>`;
 
     const replacement = document.implementation.createHTMLDocument("Replacement");
-    replacement.head.innerHTML = `<meta name="zfb-view-transitions-enabled" content="true"><title>Replacement</title>`;
+    replacement.head.innerHTML = `<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true"><title>Replacement</title>`;
     replacement.body.innerHTML = `<main>replacement</main>`;
     const replacementBody = replacement.body;
     const onBeforeSwap = (event: Event) => {
@@ -796,12 +802,12 @@ describe("submitted request whose response cannot be used (#4622)", () => {
     expect(location.href).toBe(before);
   });
 
-  it("still hands a listener-prevented submission to a browser load (no request sent yet)", async () => {
+  it("never converts a listener-prevented submission to a bodyless GET", async () => {
     const fetchMock = vi.fn(async () => htmlResponse(pageHtml("Never", "never")));
     vi.stubGlobal("fetch", fetchMock);
     const prevent = (e: Event) => e.preventDefault();
     document.addEventListener("zfb:before-preparation", prevent);
-    const { assigned } = captureLoads();
+    const { assigned, replaced } = captureLoads();
     const formData = new FormData();
     formData.append("k", "v");
     try {
@@ -811,7 +817,8 @@ describe("submitted request whose response cannot be used (#4622)", () => {
     }
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(assigned.at(-1)).toContain("/api/submit");
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
   });
 });
 
@@ -819,6 +826,91 @@ describe("submitted request whose response cannot be used (#4622)", () => {
 // a router on A. Decide before fetching B or creating shared-document history.
 // These DOM tests observe handoff intent. Actual Back/Forward needs a browser.
 describe("cross-page traversal recovery contract (#5387)", () => {
+  beforeEach(() => {
+    document.head
+      .querySelectorAll('meta[name="zfb-traversal-recovery"]')
+      .forEach((el) => el.remove());
+  });
+
+  it("rejects an unsupported body before cancelling, fetching or writing history", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { assigned, replaced } = captureLoads();
+    const state = { index: 7, app: 42 };
+    history.replaceState(state, "", "/a");
+    const abort = vi.fn();
+    document.addEventListener("zfb:navigation-aborted", abort);
+    try {
+      for (const target of ["/a", "/b", "https://example.org/submit"]) {
+        await expect(navigate(target, { formData: new FormData() })).rejects.toMatchObject({
+          name: "NotSupportedError",
+        });
+      }
+    } finally {
+      document.removeEventListener("zfb:navigation-aborted", abort);
+    }
+    expect(abort).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(history.state).toEqual(state);
+    expect([...assigned, ...replaced]).toEqual([]);
+  });
+
+  it("a rejected body cannot cancel a pending eligible GET", async () => {
+    declareRecovery("guaranteed");
+    const fetchMock = vi.fn(async () => htmlResponse(pageHtml("Winner", "winner")));
+    vi.stubGlobal("fetch", fetchMock);
+    let rejection: Promise<unknown> | undefined;
+    document.addEventListener(
+      "zfb:before-preparation",
+      () => {
+        const marker = document.head.querySelector('meta[name="zfb-traversal-recovery"]')!;
+        marker.remove();
+        rejection = expect(navigate("/submit", { formData: new FormData() })).rejects.toMatchObject(
+          { name: "NotSupportedError" },
+        );
+        document.head.append(marker);
+      },
+      { once: true },
+    );
+    await navigate("/winner");
+    expect(rejection).toBeDefined();
+    await rejection;
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(document.title).toBe("Winner");
+  });
+
+  it("leaves a nonparticipating form submission native", () => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/submit";
+    document.body.append(form);
+    const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each([false, true])(
+    "refuses an undeclared destination without replay (body %s)",
+    async (body) => {
+      declareRecovery("guaranteed");
+      const html = pageHtml("Unsafe B", "B").replace(
+        '<meta name="zfb-traversal-recovery" content="guaranteed">',
+        "",
+      );
+      const fetchMock = vi.fn(async () => htmlResponse(html));
+      vi.stubGlobal("fetch", fetchMock);
+      const { assigned, replaced } = captureLoads();
+      const target = new URL("/unsafe-b", location.href).href;
+      const length = history.length;
+      await navigate(target, { history: "replace", ...(body ? { formData: new FormData() } : {}) });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(assigned).toEqual([]);
+      expect(replaced).toEqual(body ? [] : [target]);
+      expect(history.length).toBe(length);
+      expect(document.title).not.toBe("Unsafe B");
+    },
+  );
+
   function declareRecovery(content: string) {
     const meta = document.createElement("meta");
     meta.name = "zfb-traversal-recovery";
@@ -859,10 +951,7 @@ describe("cross-page traversal recovery contract (#5387)", () => {
 
   it("allows a soft page change inside a declared recovery domain", async () => {
     declareRecovery("guaranteed");
-    const html = pageHtml("Guaranteed B", '<p id="b-only">B</p>').replace(
-      "</head>",
-      '<meta name="zfb-traversal-recovery" content="guaranteed"></head>',
-    );
+    const html = pageHtml("Guaranteed B", '<p id="b-only">B</p>');
     const fetchMock = vi.fn(async () => htmlResponse(html));
     vi.stubGlobal("fetch", fetchMock);
     const { assigned, replaced } = captureLoads();
@@ -1501,9 +1590,34 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
       const { assigned } = captureLoads();
       await drainHappyDom();
       expect(reload).toHaveBeenCalledTimes(changedHash ? 0 : 1);
-      expect(assigned).toEqual(changedHash ? [target] : []);
+      expect(assigned).toEqual([]);
     },
   );
+
+  it("a same-URL entry substituted by an abort listener is not reloaded (#5387)", async () => {
+    await seedFragmentThenB(fetchFragmentPages());
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    const navigation = { currentEntry: { id: "target" } };
+    vi.stubGlobal("navigation", navigation);
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener(
+      "zfb:navigation-aborted",
+      () => {
+        history.pushState(null, "", location.href);
+        navigation.currentEntry = { id: "winner" };
+      },
+      { once: true },
+    );
+    traverseTo("/frag-a#section", null);
+    const { assigned, replaced } = captureLoads();
+    await drainHappyDom();
+    expect(navigation.currentEntry.id).toBe("winner");
+    expect(reload).not.toHaveBeenCalled();
+    expect([...assigned, ...replaced]).toEqual([]);
+    expect(history.state).toBeNull();
+  });
 
   it.each(["animate", "swap"])(
     "a navigation started by the abort listener wins over prevented Back (fallback=%s, #5387)",

@@ -249,13 +249,14 @@ describe("init-less navigate() / syncHistoryEntry()", () => {
   });
 
   it("navigate() seeds originalLocation — the lifecycle event's `from` is never undefined", async () => {
+    addMeta("zfb-traversal-recovery", "guaranteed");
     history.replaceState({ index: 0, scrollX: 0, scrollY: 0 }, "", "/nav-base");
     vi.stubGlobal(
       "fetch",
       vi.fn(
         async () =>
           new Response(
-            `<!doctype html><html><head><meta name="zfb-view-transitions-enabled" content="true"><title>T</title></head><body><main>arrived</main></body></html>`,
+            `<!doctype html><html><head><meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true"><title>T</title></head><body><main>arrived</main></body></html>`,
             { headers: { "content-type": "text/html; charset=utf-8" } },
           ),
       ),
@@ -277,4 +278,35 @@ describe("init-less navigate() / syncHistoryEntry()", () => {
     expect(from?.pathname).toBe("/nav-base");
     expect(document.querySelector("main")?.textContent).toBe("arrived");
   });
+});
+
+it("a fresh guaranteed fallback-none document can recover a shared Back without native VT", async () => {
+  primePage({ fallback: "none" });
+  addMeta("zfb-traversal-recovery", "guaranteed");
+  const router = await freshRouter();
+  expect(router.supportsViewTransitions).toBe(false);
+  const listeners = vi.spyOn(window, "addEventListener");
+  router.init();
+  const handler = listeners.mock.calls.find(([type]) => type === "popstate")?.[1] as EventListener;
+  expect(handler).toBeTypeOf("function");
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(
+        '<html><head><meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><title>Restored A</title></head><body>A</body></html>',
+        { headers: { "content-type": "text/html" } },
+      ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const state = { index: -1, scrollX: 0, scrollY: 0, app: 42 };
+  history.replaceState(state, "", "/restored-a");
+  const event = new PopStateEvent("popstate");
+  Object.defineProperty(event, "state", { value: state });
+  const loaded = new Promise<void>((resolve) =>
+    document.addEventListener("zfb:page-load", () => resolve(), { once: true }),
+  );
+  handler(event);
+  await loaded;
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(document.title).toBe("Restored A");
+  expect(history.state).toEqual(state);
 });
