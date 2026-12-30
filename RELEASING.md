@@ -85,13 +85,6 @@ through a PR the owner merges; [A9](#a9-required-ci-on-the-source-sha) then runs
 A push to `Takazudo/homebrew-tap` answers 403 unless that repository is attached; otherwise run
 A15's Homebrew step elsewhere.
 
-### Heavy local commands
-
-Use the machine's `heavy-guard.sh` when it is installed (`HEAVY_GUARD`, else
-`$HOME/.claude/scripts/heavy-guard.sh`, else `$HOME/.codex/scripts/heavy-guard.sh`) as
-`<guard> -- <command>`; otherwise run the command directly. Exit 75 from the guard means not run,
-never a test failure.
-
 ### GitHub capability (check first)
 
 ```sh
@@ -482,7 +475,7 @@ ZFB_X64_NODE=/absolute/path/to/x64/node CARGO_BUILD_JOBS=1 \
   target exactly `--source` as a full SHA; that is why A10 uses `--target "$SOURCE_SHA"`. Do not
   create a tag.
 - It refuses a dirty tree, an out dir inside the checkout, a non-Apple-Silicon host or missing
-  Rosetta; honors the heavy guard; qualifies each archive once (no retries); self-admits; and
+  Rosetta; qualifies each archive once (no retries); self-admits; and
   uploads only to a draft without `--clobber` (identical bytes skipped, different bytes stop).
   `--check-only` runs only the argument and source checks.
 - A compile timeout means **build incomplete**. A receipt with `status=failed` is never uploaded.
@@ -501,7 +494,7 @@ Phase M of RELEASING.md for zfb v<version>. Source SHA <SOURCE_SHA> (tree <SOURC
 draft Release v<version> targets it. In a clean checkout of Takazudo/zudo-front-builder: fetch,
 check out <SOURCE_SHA> detached (do not create a tag; the script binds to the draft), then run
 `ZFB_X64_NODE=<x64 node> CARGO_BUILD_JOBS=1 scripts/build-darwin-local.sh --source <SOURCE_SHA>
---upload v<version>` through the heavy guard if present. Do not publish the Release, do not add the
+--upload v<version>`. Do not publish the Release, do not add the
 provenance-downgrade marker unless I decide to, and do not use --clobber. Report the ten uploaded
 asset names, both receipts' arch_label and qualification.status, the first result of every check
 and the script's final admission line.

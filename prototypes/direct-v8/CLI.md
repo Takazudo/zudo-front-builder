@@ -21,8 +21,7 @@ default switch, release, Mac task or workflow dispatch is part of this work.
 ## Build selection
 
 The checksum-pinned ICU input is vendored at `crates/zfb-js-host/icu/icudtl.dat`
-(`prepare-icu.py --verify` checks it). Run
-these commands through the host's published heavy guard:
+(`prepare-icu.py --verify` checks it). Run these commands:
 
 ```sh
 cargo build --locked -p zfb --no-default-features --features direct-v8 --bin zfb

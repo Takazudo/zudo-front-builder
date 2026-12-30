@@ -11,7 +11,6 @@ node scripts/smoke-css-node.mjs packages/zfb-linux-x64-gnu/zfb-css.node
 Use `cargo` instead of `cross` on the Darwin and Windows targets. The helper
 stages only the addon; existing CLI build/staging steps still own the executable.
 Linux uses the release containers from `Cross.toml` and checks GLIBC <=2.34.
-Run local heavy commands through the workspace heavy guard.
 
 The Linux packed consumer test requires built SDK/slugify JavaScript, pnpm,
 Node, a fresh CLI and addon, and `strace`:

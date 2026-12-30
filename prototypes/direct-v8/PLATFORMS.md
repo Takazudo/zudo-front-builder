@@ -41,7 +41,6 @@ On the matching host, from a clean checkout of the candidate commit:
 ```sh
 python3 prototypes/direct-v8/prepare-icu.py --verify
 python3 prototypes/direct-v8/qualify-target.py --target <triple> --build \
-  --guard "$HOME/.claude/scripts/heavy-guard.sh" \
   --source-sha "$(git rev-parse HEAD)" --output target/direct-v8-qualify-<triple>
 ```
 
@@ -292,7 +291,7 @@ python3 -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'   # offline 
 
 | Host | Command | Expected | Stop and report |
 | --- | --- | --- | --- |
-| Linux arm64 (native, not QEMU) | `python3 prototypes/direct-v8/qualify-target.py --target aarch64-unknown-linux-gnu --build --guard <heavy-guard> --source-sha <CANDIDATE_SHA> --output target/direct-v8-qualify-linux-arm64` | exit 0, `PASS`; 10 checks true; lifecycle 6 rows; graph 489 rows | exit 3 (not native), any `false` check, build failure (keep `build.log`) |
+| Linux arm64 (native, not QEMU) | `python3 prototypes/direct-v8/qualify-target.py --target aarch64-unknown-linux-gnu --build --source-sha <CANDIDATE_SHA> --output target/direct-v8-qualify-linux-arm64` | exit 0, `PASS`; 10 checks true; lifecycle 6 rows; graph 489 rows | exit 3 (not native), any `false` check, build failure (keep `build.log`) |
 | Apple Silicon Mac | same with `--target aarch64-apple-darwin`, `CARGO_BUILD_JOBS=1` | exit 0, `PASS`; graph 476 rows; `otool -L` lists only system libraries | exit 3, `false` check, compile timeout (= build incomplete, tests not run) |
 | Intel Mac (not Rosetta) | same with `--target x86_64-apple-darwin`, `CARGO_BUILD_JOBS=1` | exit 0, `PASS`; graph 478 rows | exit 3 (Rosetta or arm64 binary), `false` check |
 | Windows x64 | same with `--target x86_64-pc-windows-msvc` | exit 0, `PASS`; 10 checks true; lifecycle 6 rows; graph 494 rows on the Windows host | any `false` check, build failure |

@@ -54,7 +54,6 @@ set -uo pipefail
 #   B4PUSH_FULL=1          — additionally run steps 10-15 (syntect packdump
 #                            freshness gate, full workspace test,
 #                            zfb-md-extras test-utils lane, no-V8 cargo check)
-#   HEAVY_GUARD=/path      — override the machine-wide heavy-guard executable
 
 START_TIME=$(date +%s)
 FAILURES=()
@@ -64,8 +63,6 @@ STEP_START_TIME=0
 LAST_DURATION=0
 STEP_NAMES=()
 STEP_DURATIONS=()
-CONTENTIONS=()
-HEAVY_GUARD_ACTIVE=0
 
 step() {
   CURRENT_STEP=$((CURRENT_STEP + 1))
@@ -90,55 +87,6 @@ record_duration() {
 pass() { record_duration; echo "✅ $1 (${LAST_DURATION}s)"; }
 fail() { record_duration; echo "❌ $1 (${LAST_DURATION}s)"; FAILURES+=("$1"); }
 skip() { record_duration; echo "⏭  $1 (skipped, ${LAST_DURATION}s)"; }
-
-# Queue only full Rust suites and heavy integration/asset lanes. The guard is
-# optional: CI and machines without an installed guard run commands directly.
-# An explicit HEAVY_GUARD wins over the installed Claude/Codex paths; if it is
-# configured but cannot execute, preserve its status instead of silently
-# falling back to an unguarded run.
-run_heavy() {
-  local guard="${HEAVY_GUARD:-}"
-  local candidate
-  local status
-
-  HEAVY_GUARD_ACTIVE=0
-
-  if [ -z "$guard" ] && [ -n "${HOME:-}" ]; then
-    for candidate in "$HOME/.claude/scripts/heavy-guard.sh" "$HOME/.codex/scripts/heavy-guard.sh"; do
-      if [ -x "$candidate" ]; then
-        guard="$candidate"
-        break
-      fi
-    done
-  fi
-
-  if [ -n "${CI:-}" ] || [ -z "$guard" ]; then
-    "$@"
-    status=$?
-  else
-    HEAVY_GUARD_ACTIVE=1
-    "$guard" -- "$@"
-    status=$?
-  fi
-  return "$status"
-}
-
-heavy() { run_heavy "$@"; }
-
-# Exit 75 means queue contention and the command never ran. Keep it out of the
-# check-failure list and make the overall b4push result non-green below.
-heavy_failure() {
-  local label="$1"
-  local status="$2"
-
-  if [ "$status" -eq 75 ] && [ "$HEAVY_GUARD_ACTIVE" -eq 1 ]; then
-    record_duration
-    echo "⏸ heavy-guard contention: $label was not run (exit 75)"
-    CONTENTIONS+=("$label")
-  else
-    fail "$label"
-  fi
-}
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -283,14 +231,14 @@ fi
 # so the tracked dump stays byte-identical across checkout locations.
 step "Syntect syntax-set.packdump freshness gate"
 if [ "${B4PUSH_FULL:-}" = "1" ]; then
-  if heavy cargo run -p zfb-content --bin generate_syntax_dump --features generate-syntax-dump; then
+  if cargo run -p zfb-content --bin generate_syntax_dump --features generate-syntax-dump; then
     if git diff --exit-code -- crates/zfb-content/assets/syntax-set.packdump; then
       pass "Syntect syntax-set.packdump freshness gate"
     else
       fail "Syntect syntax-set.packdump freshness gate"
     fi
   else
-    heavy_failure "Syntect syntax-set.packdump freshness gate" "$?"
+    fail "Syntect syntax-set.packdump freshness gate"
   fi
 else
   skip "Syntect syntax-set.packdump freshness gate (set B4PUSH_FULL=1 to run; CI runs it on every PR)"
@@ -307,10 +255,10 @@ else
 fi
 step "Full Rust test suite (${WS_TEST_CMD[*]})"
 if [ "${B4PUSH_FULL:-}" = "1" ]; then
-  if heavy "${WS_TEST_CMD[@]}"; then
+  if "${WS_TEST_CMD[@]}"; then
     pass "${WS_TEST_CMD[*]}"
   else
-    heavy_failure "${WS_TEST_CMD[*]}" "$?"
+    fail "${WS_TEST_CMD[*]}"
   fi
 else
   skip "${WS_TEST_CMD[*]} (set B4PUSH_FULL=1 to run; CI runs it on every PR)"
@@ -327,10 +275,10 @@ fi
 if [ "$HAVE_NEXTEST" = "1" ]; then
   step "Rust doctests (cargo test --workspace --doc)"
   if [ "${B4PUSH_FULL:-}" = "1" ]; then
-    if heavy cargo test --workspace --doc; then
+    if cargo test --workspace --doc; then
       pass "cargo test --workspace --doc"
     else
-      heavy_failure "cargo test --workspace --doc" "$?"
+      fail "cargo test --workspace --doc"
     fi
   else
     skip "cargo test --workspace --doc (set B4PUSH_FULL=1 to run; CI runs it on every PR)"
@@ -351,10 +299,10 @@ else
 fi
 step "zfb-md-extras test-utils suite (${MDX_TEST_CMD[*]})"
 if [ "${B4PUSH_FULL:-}" = "1" ]; then
-  if heavy "${MDX_TEST_CMD[@]}"; then
+  if "${MDX_TEST_CMD[@]}"; then
     pass "${MDX_TEST_CMD[*]}"
   else
-    heavy_failure "${MDX_TEST_CMD[*]}" "$?"
+    fail "${MDX_TEST_CMD[*]}"
   fi
 else
   skip "zfb-md-extras test-utils suite (set B4PUSH_FULL=1 to run; CI runs it on every PR)"
@@ -404,28 +352,15 @@ for i in "${!STEP_NAMES[@]}"; do
 done
 echo ""
 
-if [ ${#FAILURES[@]} -eq 0 ] && [ ${#CONTENTIONS[@]} -eq 0 ]; then
+if [ ${#FAILURES[@]} -eq 0 ]; then
   echo "✅ All checks passed (or skipped). Safe to push."
   echo "   Reminder: health.yml is the authoritative gate — b4push is the fast subset."
   exit 0
 fi
 
-if [ ${#FAILURES[@]} -gt 0 ]; then
-  echo "❌ ${#FAILURES[@]} check(s) failed:"
-  for f in "${FAILURES[@]}"; do
-    echo "   - $f"
-  done
-fi
-
-if [ ${#CONTENTIONS[@]} -gt 0 ]; then
-  echo "⏸ ${#CONTENTIONS[@]} heavy step(s) were not run because the heavy-guard queue was contended (exit 75):"
-  for c in "${CONTENTIONS[@]}"; do
-    echo "   - $c"
-  done
-fi
-
-if [ ${#FAILURES[@]} -eq 0 ] && [ ${#CONTENTIONS[@]} -gt 0 ]; then
-  exit 75
-fi
+echo "❌ ${#FAILURES[@]} check(s) failed:"
+for f in "${FAILURES[@]}"; do
+  echo "   - $f"
+done
 
 exit 1

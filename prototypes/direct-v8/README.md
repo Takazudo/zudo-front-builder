@@ -35,9 +35,9 @@ ZFB_DEV_PYTHON="$(command -v python3.11)"
 "$ZFB_DEV_PYTHON" -I -B -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
 ```
 
-Native builds compile V8; run them through the machine-wide heavy guard. The
-ICU data is vendored at `crates/zfb-js-host/icu/icudtl.dat`; verify it offline
-with `python3 prototypes/direct-v8/prepare-icu.py --verify`.
+Native builds compile V8. The ICU data is vendored at
+`crates/zfb-js-host/icu/icudtl.dat`; verify it offline with
+`python3 prototypes/direct-v8/prepare-icu.py --verify`.
 
 The phase-1 comparison harness, its evidence and the cargo-rewire admission
 receipts were removed once the move was finished; they remain in Git history.
