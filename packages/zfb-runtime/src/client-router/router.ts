@@ -886,6 +886,7 @@ async function updateDOM(
         swapResult.event.to,
         rejectedWrite,
         historyCommit.recoverByDocumentLoad,
+        historyCommit.early === "committed" ? historyCommit.stillOwnsEntry : undefined,
       );
     }
     return finishAbortedUpdate();
@@ -928,6 +929,18 @@ type HistoryCommitPlan = {
   recoverByDocumentLoad: boolean;
 };
 
+// A raw history change can replace an entry without firing popstate, even
+// at the same URL. Guard both traversals and the interval from early write
+// to the final decision inside the transition callback.
+function captureEntryOwner(): () => boolean {
+  const href = location.href;
+  const id = window.navigation?.currentEntry?.id;
+  const state = history.state;
+  return () =>
+    href === location.href &&
+    (id !== undefined ? id === window.navigation?.currentEntry?.id : state === history.state);
+}
+
 // End a navigation whose URL write the browser rejected, before any DOM
 // change. A GET is recovered with one deliberate document load of its resolved
 // destination (replacing the entry this navigation already made, or honoring
@@ -937,7 +950,9 @@ function abandonNavigation(
   to: URL,
   write: RejectedLocationWrite,
   recoverByDocumentLoad: boolean,
+  ownsCommittedEntry?: () => boolean,
 ): void {
+  if (ownsCommittedEntry && !ownsCommittedEntry()) return;
   if (write.error !== undefined) {
     const err = write.error as Error;
     // biome-ignore lint/suspicious/noConsole: allowed
@@ -950,14 +965,48 @@ function abandonNavigation(
   const actual = new URL(location.href);
   if (!samePage(actual, originalLocation)) currentEntryUnrendered = true;
   originalLocation = actual;
+  // Snapshot the final destination before notifying application listeners.
+  const destination = new URL(to.href);
+  const fragmentHandoff =
+    ownsCommittedEntry &&
+    hasFragment(destination) &&
+    actual.href.split("#", 1)[0] === destination.href.split("#", 1)[0];
+  if (fragmentHandoff) {
+    // A refused reload must neither leak the outgoing page's scroll into
+    // this entry nor leave an extra Back stop when the next visit succeeds.
+    setScrollSaveSuspended(true);
+    if (navigation.ownsEarlyEntry) strandedEarlyEntry = true;
+  }
   notifyNavigationAborted(navigation);
   // An abort listener may have started a newer navigation, which now owns the
   // page; this one must not load over it.
-  if (navigation.controller.signal.aborted) return;
-  if (navigation === mostRecentNavigation) mostRecentNavigation = undefined;
-  if (!recoverByDocumentLoad || hasNativeSubmit(navigation)) return;
-  if (write.replace) location.replace(to.href);
-  else location.href = to.href;
+  if (navigation.controller.signal.aborted || navigation !== mostRecentNavigation) return;
+  try {
+    if (ownsCommittedEntry && !ownsCommittedEntry()) {
+      strandedEarlyEntry = false;
+      setScrollSaveSuspended(false);
+      return;
+    }
+    if (!recoverByDocumentLoad || hasNativeSubmit(navigation)) return;
+    if (fragmentHandoff) {
+      // location.replace("#…") can leave the outgoing DOM in place. For a
+      // retarget, correct only this fragment, retaining the complete payload.
+      // Never retry a failed correction or reload a different destination.
+      if (actual.href !== destination.href) {
+        if (write.error !== undefined) return;
+        const correction = tryReplaceState(history.state, "", destination.href);
+        // Navigation API currententrychange can reenter during replaceState.
+        if (navigation !== mostRecentNavigation || navigation.controller.signal.aborted) return;
+        if (correction.outcome !== "committed" || location.href !== destination.href) return;
+        originalLocation = destination;
+        if (hasNativeSubmit(navigation)) return;
+      }
+      location.reload();
+    } else if (write.replace) location.replace(destination.href);
+    else location.href = destination.href;
+  } finally {
+    if (navigation === mostRecentNavigation) mostRecentNavigation = undefined;
+  }
 }
 
 function abortAndRecreateMostRecentNavigation(): Navigation {
@@ -997,18 +1046,7 @@ async function transition(
   // e.g. by calling navigate() from a transition event.
   // Invariant: all but the most recent navigation are already aborted.
 
-  // Browser traversal already selected its entry. A callback can replace it
-  // without dispatching another popstate (even at the same URL).
-  const traversalEntry =
-    historyState !== undefined ? window.navigation?.currentEntry?.id : undefined;
-  const traversalState = historyState !== undefined ? history.state : undefined;
-  const traversalURL = location.href;
-  const stillOwnsEntry = () =>
-    historyState === undefined ||
-    (traversalURL === location.href &&
-      (traversalEntry !== undefined
-        ? traversalEntry === window.navigation?.currentEntry?.id
-        : traversalState === history.state));
+  const stillOwnsEntry = historyState !== undefined ? captureEntryOwner() : () => true;
   const currentNavigation = abortAndRecreateMostRecentNavigation();
   // A traversal has already moved the browser off any stranded early entry.
   if (historyState !== undefined) strandedEarlyEntry = false;
@@ -1312,7 +1350,7 @@ async function transition(
   }
   const historyCommit: HistoryCommitPlan = {
     accepted: early === "committed" ? preparedTarget : undefined,
-    stillOwnsEntry,
+    stillOwnsEntry: early === "committed" ? captureEntryOwner() : stillOwnsEntry,
     early,
     insideNativeViewTransition: useNativeViewTransition,
     recoverByDocumentLoad: !submittedForm,

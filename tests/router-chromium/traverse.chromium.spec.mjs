@@ -1067,3 +1067,129 @@ for (const phase of ["loader", "before-swap"]) {
     }
   });
 }
+
+// A non-cancelable swap listener can invalidate the incoming Document after
+// the browser accepted its URL. A fragment replacement alone can keep B alive.
+for (const change of ["replacement", "router removal", "retarget"]) {
+  test(`#5387 late ${change} loads the final fragment in the early entry`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const initial = await page.evaluate(() => ({
+      id: /** @type {any} */ (window).__docId,
+      index: history.state.index,
+      length: history.length,
+    }));
+    const requests = [];
+    await page.route(
+      (url) => url.pathname === "/frag-a.html",
+      (route) => {
+        requests.push(route.request().resourceType());
+        return requests.length > 2 ? route.abort() : route.continue();
+      },
+    );
+    const start = change === "retarget" ? "#part" : "#frag-target";
+    await page.evaluate(
+      async ({ change, start }) => {
+        const { navigate } = await import("/dist/client-router/router.js");
+        const link = document.getElementById("to-frag-a");
+        if (!link || !document.startViewTransition) throw new Error("requires native VT");
+        link.addEventListener(
+          "click",
+          (event) => {
+            event.preventDefault();
+            void navigate("/frag-a.html" + start, { state: { app: { draft: 42 } } });
+          },
+          { once: true },
+        );
+        window.addEventListener(
+          "popstate",
+          (event) => {
+            // No traversal should occur in B during this handoff.
+            event.stopImmediatePropagation();
+            sessionStorage.setItem("unexpected-pop", "true");
+          },
+          { capture: true },
+        );
+        document.addEventListener(
+          "zfb:before-swap",
+          (event) => {
+            const swap = /** @type {any} */ (event);
+            if (event.cancelable || !swap.viewTransition) throw new Error("expected active VT");
+            sessionStorage.setItem(
+              "early",
+              JSON.stringify({
+                path: location.pathname + location.hash,
+                title: document.title,
+                state: history.state,
+              }),
+            );
+            if (change === "replacement") {
+              swap.newDocument = document.implementation.createHTMLDocument("unapproved");
+            } else if (change === "router removal") {
+              swap.newDocument.head
+                .querySelector('meta[name="zfb-view-transitions-enabled"]')
+                .remove();
+            } else {
+              swap.newDocument.head.querySelector('meta[name="zfb-traversal-recovery"]').remove();
+              swap.to = new URL("#frag-target", swap.to);
+            }
+          },
+          { once: true },
+        );
+        document.addEventListener("zfb:navigation-aborted", () => {
+          sessionStorage.setItem("aborts", String(Number(sessionStorage.getItem("aborts")) + 1));
+        });
+      },
+      { change, start },
+    );
+    await page.click("#to-frag-a");
+    await page.waitForFunction(
+      (id) =>
+        sessionStorage.getItem("unexpected-pop") ||
+        (/** @type {any} */ (window).__docId !== id && document.readyState === "complete"),
+      initial.id,
+    );
+    expect(await page.evaluate(() => sessionStorage.getItem("unexpected-pop"))).toBeNull();
+    await waitForInitialLoad(page);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(initial.id);
+    expect(await page.evaluate(() => sessionStorage.getItem("aborts"))).toBe("1");
+    expect(
+      await page.evaluate(() => JSON.parse(sessionStorage.getItem("early") ?? "null")),
+    ).toEqual({
+      path: "/frag-a.html" + start,
+      title: "Fragment B",
+      state: { index: initial.index + 1, scrollX: 0, scrollY: 0, app: { draft: 42 } },
+    });
+    await expectFragmentPageA(page);
+    await expect(page).toHaveTitle("Fragment A");
+    expect(requests).toEqual(["fetch", "document"]);
+    expect(await page.evaluate(() => history.length)).toBe(initial.length + 1);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: initial.index + 1,
+      app: { draft: 42 },
+    });
+    expect(
+      await page.evaluate(
+        () =>
+          document.activeElement === document.body &&
+          document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    requests.length = 0;
+    await page.goBack({ waitUntil: "commit" });
+    await expect(page).toHaveTitle("Fragment B");
+    await expectFragmentPageB(page);
+    expect(await page.evaluate(() => history.state.index)).toBe(initial.index);
+    await page.goForward({ waitUntil: "commit" });
+    await expect(page).toHaveTitle("Fragment A");
+    await expectFragmentPageA(page);
+    expect(await page.evaluate(() => history.length)).toBe(initial.length + 1);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: initial.index + 1,
+      app: { draft: 42 },
+    });
+    expect(requests).toEqual(["fetch"]);
+    expect(errors).toEqual([]);
+  });
+}

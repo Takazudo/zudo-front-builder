@@ -1235,4 +1235,131 @@ describe("rejected fragment after the native early commit (#5387)", () => {
       expect(location.pathname + location.hash).toBe(final);
     },
   );
+
+  it.each(["hard", "native POST", "raw state", "new URL", "soft"])(
+    "an abort listener's %s wins before a fragment correction",
+    async (mode) => {
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      const length = history.length;
+      const push = vi.spyOn(history, "pushState");
+      const form = document.createElement("form");
+      form.action = "/native-winner";
+      form.method = "post";
+      form.setAttribute("data-zfb-reload", "");
+      document.body.append(form);
+      const submit = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+      let winner: Promise<void> | undefined;
+      rejectAtSwap("retarget");
+      const listener = vi.fn(() => {
+        if (mode === "hard") {
+          document.head.querySelector('meta[name="zfb-traversal-recovery"]')!.remove();
+          winner = navigate("/hard-winner");
+        } else if (mode === "native POST") {
+          form.dispatchEvent(submit);
+        } else if (mode === "soft") {
+          winner = navigate("/soft-winner");
+        } else {
+          history.replaceState(
+            { winner: true },
+            "",
+            mode === "raw state" ? location.href : "/review-b#modal",
+          );
+        }
+      });
+      document.addEventListener("zfb:navigation-aborted", listener, { once: true });
+      await navigate(target, { state: payload });
+      await winner;
+      expect(listener).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      expect(loads!.assigned).toEqual([]);
+      expect(loads!.replaced).toEqual(
+        mode === "hard" ? [new URL("/hard-winner", location.href).href] : [],
+      );
+      expect(submit.defaultPrevented).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(mode === "soft" ? 2 : 1);
+      expect(history.length).toBe(length + 1);
+      expect(push).toHaveBeenCalledOnce();
+      if (mode === "raw state" || mode === "new URL")
+        expect(history.state).toEqual({ winner: true });
+      if (mode === "soft") expect(location.pathname).toBe("/soft-winner");
+      else
+        expect(location.pathname + location.hash).toBe(
+          mode === "new URL" ? "/review-b#modal" : target,
+        );
+    },
+  );
+
+  it.each(["refused correction", "cancelled reload"])(
+    "a %s protects the unrendered entry until a later visit consumes it",
+    async (mode) => {
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      const length = history.length;
+      const push = vi.spyOn(history, "pushState");
+      const corrections: unknown[] = [];
+      const replace = History.prototype.replaceState;
+      vi.spyOn(history, "replaceState").mockImplementation((...args) => {
+        if (String(args[2]).endsWith("#other")) {
+          corrections.push(args[0]);
+          if (mode === "refused correction") throw new DOMException("Quota", "SecurityError");
+        }
+        return replace.apply(history, args);
+      });
+      rejectAtSwap("retarget");
+      await navigate(target, { state: payload });
+      expect(corrections).toEqual([push.mock.calls[0]![0]]);
+      expect(reload).toHaveBeenCalledTimes(mode === "refused correction" ? 0 : 1);
+      expect(location.hash).toBe(mode === "refused correction" ? "#part" : "#other");
+      expect(loads!.replaced).toEqual([]);
+      expect(loads!.assigned).toEqual([]);
+      vi.stubGlobal("scrollY", 762);
+      window.dispatchEvent(new Event("scrollend"));
+      expect(history.state).toEqual(push.mock.calls[0]![0]);
+      const writes = vi.mocked(history.replaceState);
+      writes.mockClear();
+      await navigate("/later");
+      expect(writes.mock.calls.map((args) => args[2])).toEqual([
+        new URL("/later", location.href).href,
+      ]);
+      expect(history.length).toBe(length + 1);
+      expect(push).toHaveBeenCalledOnce();
+      expect(location.pathname).toBe("/later");
+      expect(history.state.scrollY).toBe(0);
+      expect(document.title).toBe("A");
+    },
+  );
+
+  it.each(["hard", "native POST"])(
+    "a %s during the correction wins before reload",
+    async (mode) => {
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      const form = document.createElement("form");
+      form.method = "post";
+      form.setAttribute("data-zfb-reload", "");
+      document.body.append(form);
+      const submit = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+      const replace = History.prototype.replaceState;
+      let changed = 0;
+      vi.spyOn(history, "replaceState").mockImplementation((...args) => {
+        replace.apply(history, args);
+        if (!String(args[2]).endsWith("#other")) return;
+        // A Navigation API currententrychange listener can reenter synchronously.
+        changed++;
+        if (mode === "native POST") form.dispatchEvent(submit);
+        else {
+          document.head.querySelector('meta[name="zfb-traversal-recovery"]')!.remove();
+          void navigate("/new-owner");
+        }
+      });
+      rejectAtSwap("retarget");
+      await navigate(target, { state: payload });
+      expect(changed).toBe(1);
+      expect(submit.defaultPrevented).toBe(false);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(loads!.assigned).toEqual([]);
+      expect(loads!.replaced).toEqual(
+        mode === "hard" ? [new URL("/new-owner", location.href).href] : [],
+      );
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -228,3 +228,7 @@ An early write records approval for one URL and one incoming Document. If a swap
 ### One owner for the fallback
 
 Keep the pending navigation registered through `zfb:navigation-aborted` so a synchronous soft or hard navigation can supersede it. A prevented GET traversal may reload once only if the owner, signal, address and entry still permit it. Prefer `navigation.currentEntry.id` for identity. Without that ID the fallback compares the address and classic `history.state` by identity. It cannot distinguish two same-URL entries whose state is `null`. Navigation API state and classic History API state are separate. The router does not rewrite application state to tag an entry.
+
+### Rejected fragment after an early write
+
+If a late replacement document, missing router marker or retarget fails validation, the visible page still belongs to the previous URL. A fragment-only `location.replace()` can keep that page alive. For an already committed GET entry, verify ownership after the abort event and reload the exact fragment once. If only the fragment changed, first correct it on that entry with the entire classic state and check ownership again. A refused correction must never load the earlier target. A cancelled reload leaves scroll saves suspended for the unrendered entry. The next router visit can reuse an abandoned push, and a traversal releases it.
