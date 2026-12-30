@@ -1346,3 +1346,133 @@ for (const mode of [
     expect(errors).toEqual([]);
   });
 }
+
+test("#5387 earlier capture listener's hard winner leaves no phantom Back stop", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await page.goto("/frag-b.html");
+  await waitForInitialLoad(page);
+  const original = await page.evaluate(() => ({
+    id: /** @type {any} */ (window).__docId,
+    length: history.length,
+  }));
+  const requests = [];
+  await page.route(
+    (url) => ["/frag-a.html", "/search-results.html"].includes(url.pathname),
+    (route) => {
+      requests.push([route.request().resourceType(), new URL(route.request().url()).pathname]);
+      return requests.length > 2 ? route.abort() : route.continue();
+    },
+  );
+  await page.evaluate(async () => {
+    const { navigate } = await import("/dist/client-router/router.js");
+    const marker = 'meta[name="zfb-traversal-recovery"]';
+    document.addEventListener(
+      "zfb:before-swap",
+      (event) => {
+        const swap = /** @type {any} */ (event);
+        swap.newDocument.head.querySelector(marker).remove();
+        swap.to = new URL("#other", swap.to);
+      },
+      { once: true },
+    );
+    const winner = () => {
+      if (location.hash !== "#other") return;
+      window.navigation.removeEventListener("currententrychange", winner, true);
+      document.head.querySelector(marker).remove();
+      void navigate("/search-results.html");
+    };
+    window.navigation.addEventListener("currententrychange", winner, true);
+    void navigate("/frag-a.html#part");
+  });
+  await expect(page).toHaveTitle("Search Results");
+  await waitForInitialLoad(page);
+  await expect(page.locator("h1")).toHaveText("Search Results");
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(original.id);
+  expect(await page.evaluate(() => history.length)).toBe(original.length + 1);
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page).toHaveTitle("Fragment B");
+  await expectFragmentPageB(page);
+  expect(requests).toEqual([
+    ["fetch", "/frag-a.html"],
+    ["document", "/search-results.html"],
+  ]);
+  expect(errors).toEqual([]);
+});
+
+for (const mode of ["raw", "sync"]) {
+  test(`#5387 ${mode} replacement before swap protects A's scroll and fetches its next fragment`, async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const requests = [];
+    await page.route(
+      (url) => url.pathname === "/frag-a.html",
+      (route) => {
+        requests.push(route.request().resourceType());
+        return requests.length > 2 ? route.abort() : route.continue();
+      },
+    );
+    const winner = await page.evaluate(async (mode) => {
+      const { navigate, syncHistoryEntry } = await import("/dist/client-router/router.js");
+      const base = history.state.index;
+      const length = history.length;
+      let id;
+      document.addEventListener(
+        "zfb:before-swap",
+        () => {
+          if (mode === "sync")
+            syncHistoryEntry(location.href, { replace: true, state: { winner: true } });
+          else history.replaceState({ ...history.state, winner: true }, "", location.href);
+          id = window.navigation.currentEntry.id;
+        },
+        { once: true },
+      );
+      await navigate("/frag-a.html#part");
+      return { id, length, base, doc: /** @type {any} */ (window).__docId };
+    }, mode);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-zfb-transition"));
+    await expect(page).toHaveTitle("Fragment B");
+    await expect(page.locator("#b-only")).toBeVisible();
+    expect(winner.id).toBeTruthy();
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.addEventListener("scrollend", () => resolve(true), { once: true });
+          scrollTo(0, 321);
+        }),
+    );
+    expect(await page.evaluate(() => scrollY)).toBe(321);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: winner.base + 1,
+      scrollY: 0,
+      winner: true,
+    });
+    const seq = await seqNow(page);
+    await page.evaluate(async () => {
+      const { navigate } = await import("/dist/client-router/router.js");
+      await navigate("/frag-a.html#frag-target");
+    });
+    await waitForNavDone(page, seq);
+    await expectFragmentPageA(page);
+    await expect(page).toHaveTitle("Fragment A");
+    expect(requests).toEqual(["fetch", "fetch"]);
+    expect(await page.evaluate(() => history.length)).toBe(winner.length + 2);
+    expect(await page.evaluate(() => history.state.index)).toBe(winner.base + 2);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(winner.doc);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/frag-a\.html#part$/);
+    await page.waitForFunction(() => scrollY === 0);
+    expect(await page.evaluate(() => window.navigation.currentEntry.id)).toBe(winner.id);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: winner.base + 1,
+      scrollY: 0,
+      winner: true,
+    });
+    await expect(page.locator("#a-only")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}

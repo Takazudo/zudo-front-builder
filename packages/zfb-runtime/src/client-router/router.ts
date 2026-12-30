@@ -90,6 +90,7 @@ type TraversedState = State | null;
 type Navigation = {
   controller: AbortController;
   domCommitStarted: boolean;
+  awaitingSwap?: boolean;
   abortEventEmitted: boolean;
   // Submit listeners later in the same dispatch can still cancel the default.
   nativeSubmits?: SubmitEvent[];
@@ -186,6 +187,26 @@ let currentEntryUnrendered = false;
 // one history entry, not to the URL or even to the navigation alone.
 let earlyPush: { owner: Navigation; current: () => boolean; reusable: boolean } | undefined;
 let syncRevision = 0;
+
+// A capture listener can run before our own currententrychange listener.
+// Hold its imperative successor only until this synchronous History call
+// returns, when the full event sequence and ownership are known.
+type PendingWrite = {
+  installed: () => boolean;
+  index: number;
+  successor?: (run: boolean) => void;
+};
+let pendingWrite: PendingWrite | undefined;
+
+function protectUnrenderedEntry(): void {
+  currentEntryUnrendered = true;
+  setScrollSaveSuspended(true);
+}
+
+function adoptManagedIndex(index: number): void {
+  currentHistoryIndex = index;
+  onUnindexedEntry = false;
+}
 
 function canReusePush(): boolean {
   if (earlyPush && !earlyPush.current()) earlyPush = undefined;
@@ -538,10 +559,6 @@ const writeLocationEntry = (
       scrollX: 0,
       scrollY: 0,
     });
-    if (result.outcome === "committed") {
-      currentHistoryIndex = index;
-      onUnindexedEntry = false;
-    }
   }
   if (result.outcome === "lost") return { status: "lost" };
   if (result.outcome === "rejected") return { status: "rejected", replace, error: result.error };
@@ -672,6 +689,14 @@ export function syncHistoryEntry(url: string | URL, options: SyncHistoryEntryOpt
     );
   }
 
+  // syncHistoryEntry is synchronous. A nested push must allocate from
+  // the entry the browser already installed, even in an earlier listener.
+  if (pendingWrite?.installed()) {
+    adoptManagedIndex(pendingWrite.index);
+    protectUnrenderedEntry();
+  }
+  if (mostRecentNavigation?.awaitingSwap && !mostRecentNavigation.domCommitStarted)
+    protectUnrenderedEntry();
   let write: HistoryWriteResult;
   if (options.replace) {
     // Replace keeps the current entry's index. A consumer migrating from raw
@@ -704,10 +729,7 @@ export function syncHistoryEntry(url: string | URL, options: SyncHistoryEntryOpt
     // dialog. #1398.
     const index = currentHistoryIndex + 1;
     write = tryPushState({ ...options.state, index, scrollX, scrollY }, "", to.href);
-    if (write.outcome === "committed") {
-      currentHistoryIndex = index;
-      onUnindexedEntry = false;
-    }
+    if (write.outcome === "committed") adoptManagedIndex(index);
   }
 
   // The browser kept the old URL: report it with the browser's own error and
@@ -820,8 +842,15 @@ async function updateDOM(
   // A newer navigation or popstate may have won after preparation/history
   // commit but before the update callback started.
   if (preparationEvent.signal.aborted) return finishAbortedUpdate();
+  function releaseLostEntry(): void {
+    if (currentNavigation !== mostRecentNavigation) return;
+    if (historyCommit.early === "committed") {
+      earlyPush = undefined;
+      protectUnrenderedEntry();
+    } else setScrollSaveSuspended(currentEntryUnrendered);
+  }
   if (!historyCommit.stillOwnsEntry()) {
-    if (currentNavigation === mostRecentNavigation) setScrollSaveSuspended(false);
+    releaseLostEntry();
     return finishAbortedUpdate();
   }
 
@@ -889,8 +918,7 @@ async function updateDOM(
     },
   );
   if (!swapResult.swapped) {
-    if (currentNavigation === mostRecentNavigation && !historyCommit.stillOwnsEntry())
-      setScrollSaveSuspended(currentEntryUnrendered);
+    if (!historyCommit.stillOwnsEntry()) releaseLostEntry();
     if (rejectedWrite) {
       abandonNavigation(
         currentNavigation,
@@ -993,6 +1021,15 @@ function observeEntryWrite(
   let installed: string | undefined;
   let foreign = false;
   const claim = earlyPush?.owner === owner ? earlyPush : undefined;
+  const parent = pendingWrite;
+  const pending: PendingWrite = {
+    index: state.index,
+    installed: () =>
+      revision === syncRevision &&
+      location.href === href &&
+      history.state?.index === state.index &&
+      !previous(),
+  };
   const record = (event: NavigationCurrentEntryChangeEvent) => {
     const id = api.currentEntry?.id;
     if (event.navigationType === null && event.from.id === id) return;
@@ -1031,12 +1068,22 @@ function observeEntryWrite(
         history.state === state);
   }
   let result: HistoryWriteResult;
+  pendingWrite = pending;
   try {
     result = (kind === "push" ? tryPushState : tryReplaceState)(state, "", href);
   } finally {
+    pendingWrite = parent;
     if (observable) api.removeEventListener("currententrychange", record, true);
     else if (claim && earlyPush === claim && claim.current()) claim.current = captureEntryOwner();
   }
+  // Record a real push before its successor starts. A nested sync write
+  // already adopted or advanced this index and invalidated our revision.
+  const active = owner === mostRecentNavigation && !owner.controller.signal.aborted;
+  if (active && pending.installed()) {
+    if (kind === "push") adoptManagedIndex(state.index);
+    if (pending.successor) protectUnrenderedEntry();
+  }
+  pending.successor?.(active && !hasNativeSubmit(owner));
   if (owner !== mostRecentNavigation || owner.controller.signal.aborted) return { outcome: "lost" };
   if (!foreign && installed === undefined && previous()) {
     // A cancelled navigate event can make History silently do nothing.
@@ -1056,8 +1103,7 @@ function observeEntryWrite(
     // Do not let either preparation's outgoing save or scrollend rewrite
     // a winner whose URL is now current while the old DOM is still visible.
     earlyPush = undefined;
-    currentEntryUnrendered = true;
-    setScrollSaveSuspended(true);
+    protectUnrenderedEntry();
     return { outcome: "lost" };
   }
   if (claim && earlyPush === claim) claim.current = captureEntryOwner();
@@ -1492,9 +1538,11 @@ async function transition(
       return;
     }
     if (write.status !== "unchanged") early = write.status;
-    if (write.status === "committed" && write.ownsEntry) {
-      earlyPush = { owner: currentNavigation, current: captureEntryOwner(), reusable: false };
+    if (write.status === "committed") {
+      currentNavigation.awaitingSwap = true;
       setScrollSaveSuspended(true);
+      if (write.ownsEntry)
+        earlyPush = { owner: currentNavigation, current: captureEntryOwner(), reusable: false };
     }
   }
   const historyCommit: HistoryCommitPlan = {
@@ -1644,6 +1692,17 @@ export async function navigate(href: string, options?: Options) {
       "FormData navigation requires guaranteed same-origin traversal recovery",
       "NotSupportedError",
     );
+  }
+  if (pendingWrite?.installed()) {
+    const pending = pendingWrite;
+    const current = captureEntryOwner();
+    pending.successor?.(false);
+    return new Promise<void>((resolve, reject) => {
+      pending.successor = (run) => {
+        if (!run || !current()) resolve();
+        else navigate(url.href, options).then(resolve, reject);
+      };
+    });
   }
   if (!options?.formData && (!routerEligible() || requiresBoundary(url))) {
     // This path skips transition(), but a document load started by an abort

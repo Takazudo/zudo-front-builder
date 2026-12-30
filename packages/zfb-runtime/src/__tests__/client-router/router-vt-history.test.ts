@@ -1408,6 +1408,46 @@ describe("rejected fragment after the native early commit (#5387)", () => {
   }
 
   describe("synchronous history ownership", () => {
+    it.each(["raw copy", "sync", "later hard"])(
+      "an earlier capture request yields to a subsequent %s",
+      async (mode) => {
+        const { during, stack } = modelHistory();
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const requests: Promise<void>[] = [];
+        during(
+          "#part",
+          () => {
+            const marker = document.head.querySelector('meta[name="zfb-traversal-recovery"]')!;
+            marker.remove();
+            requests.push(navigate("/obsolete"));
+            if (mode === "raw copy") history.replaceState(history.state, "", location.href);
+            if (mode === "sync")
+              syncHistoryEntry(location.href, { replace: true, state: { winner: true } });
+            if (mode === "later hard") requests.push(navigate("/latest"));
+            else document.head.append(marker);
+          },
+          true,
+        );
+        await navigate(target, { state: payload });
+        await Promise.all(requests);
+        expect(requests.length).toBe(mode === "later hard" ? 2 : 1);
+        expect(reload).not.toHaveBeenCalled();
+        expect(loads!.assigned).toEqual([]);
+        expect(loads!.replaced).toEqual(
+          mode === "later hard" ? [new URL("/latest", location.href).href] : [],
+        );
+        if (mode !== "later hard") {
+          const base = stack[1]!.state.index;
+          await navigate("/later");
+          expect(stack.map((entry) => entry.state.index)).toEqual([
+            stack[0]!.state.index,
+            base,
+            base + 1,
+          ]);
+        }
+      },
+    );
+
     it.each(["early", "final", "correction"])(
       "an earlier capture listener consumes only its %s push",
       async (phase) => {
