@@ -215,9 +215,15 @@ After a soft visit from A to B, the entries share a document. Back selects A bef
 ### Decide before sharing history
 
 - Require the router marker and exactly one `<meta name="zfb-traversal-recovery" content="guaranteed">` in the head for cross-page soft navigation. The site supplies this declaration. A missing, duplicate or invalid declaration on the source leaves cross-page navigation to the browser. A direct GET replacement uses `location.replace()`.
-- Check the incoming document too, including redirects and custom loaders. Recheck before swapping because a listener can replace the document. A GET can fall back to a document load. Same-page fragments and application-managed history retain their existing rules.
+- Check the incoming document too, including redirects and custom loaders. Finalize eligibility after waiting for the preceding transition and before committing shared history. A GET can fall back to a document load. Same-page fragments and application-managed history retain their existing rules.
 - Leave HTML form submission native without participation. In the browser, reject imperative `navigate(url, { formData })` with `NotSupportedError` before supersession, fetching or history writes if the source cannot guarantee recovery or the target is cross-origin. Never turn a cancelled body into a GET or retry an unusable POST.
 - Traversing existing entries creates no new shared entries. Keep recovery available across deployments, including reloads and error responses, for as long as any shared entry remains reachable. This includes entries created before the declaration existed. Removing the declaration cannot split them. With `fallback="none"` and no native View Transitions, participating documents still activate traversal handling while links and forms stay native.
+
+### Preparation and swap have separate responsibilities
+
+Use the cancelable `zfb:before-preparation` event and its loader for a veto. Revalidate after the last asynchronous wait. A newer navigation or an uncancelled same-context native submission takes precedence. For WebKit, commit the approved URL before starting a native View Transition. Keep `zfb:before-swap` non-cancelable and expose the active transition there.
+
+An early write records approval for one URL and one incoming Document. If a swap listener edits the recovery declaration on that document, finish the committed visit with the router still enabled. The live declaration governs future departures. A replacement document, a retargeted URL or a deferred write must pass a fresh check. A late edit cannot split shared history. Never use the swap event to withdraw a deployment guarantee.
 
 ### One owner for the fallback
 

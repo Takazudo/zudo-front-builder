@@ -827,11 +827,18 @@ async function updateDOM(
       // a navigation that still owns the commit.
       // Raw history writes need not emit popstate. Recheck after listeners
       // and the animation await, before the synchronous DOM commit.
-      if (!historyCommit.stillOwnsEntry()) return false;
-      // A before-swap listener can replace the prepared document or retarget
-      // its URL. Never install an uncooperative document over shared history.
+      if (!historyCommit.stillOwnsEntry() || hasNativeSubmit(currentNavigation)) return false;
+      // Once the entry exists, editing the declaration on the accepted page
+      // affects future departures. A different URL or Document never inherits
+      // that approval. Deferred writes still require live eligibility.
+      const accepted = historyCommit.accepted;
+      const sameApprovedPage =
+        accepted?.document === event.newDocument &&
+        accepted.href === event.to.href &&
+        hasRouterMarker(event.newDocument);
       if (
         historyState === undefined &&
+        !sameApprovedPage &&
         !mayShareEntry(
           preparationEvent.from,
           event.to,
@@ -911,6 +918,7 @@ function notifyNavigationAborted(navigation: Navigation): void {
 type RejectedLocationWrite = Extract<LocationWrite, { status: "rejected" }>;
 
 type HistoryCommitPlan = {
+  accepted: { href: string; document: Document } | undefined;
   stillOwnsEntry: () => boolean;
   early: EarlyCommit;
   // The swap runs inside a native startViewTransition update callback.
@@ -1070,51 +1078,48 @@ async function transition(
     notifyNavigationAborted(currentNavigation);
     return;
   }
-  // Recheck both ends after custom loaders and redirects. Existing traversals
-  // must remain recoverable during migration; they create no shared entries.
-  if (
-    !prepEvent.defaultPrevented &&
-    !prepEvent.signal.aborted &&
-    navigationType !== "traverse" &&
-    !mayShareEntry(
-      from,
-      prepEvent.to,
-      prepEvent.newDocument,
-      !!(options.formData || prepEvent.formData),
-    )
-  ) {
-    if (options.formData || prepEvent.formData) markSubmittedRequestUnusable(prepEvent.to.href);
-    prepEvent.preventDefault();
-  }
-  if (prepEvent.defaultPrevented || prepEvent.signal.aborted) {
-    // Keep this navigation registered during dispatch so a synchronous
-    // navigate() from an abort listener can supersede the browser fallback.
+  // The cancelable preparation event remains live while we wait for the
+  // preceding transition. Never wait on it just to reject a failed load.
+  function acceptPreparation(): boolean {
+    if (currentNavigation !== mostRecentNavigation || prepEvent.signal.aborted) {
+      notifyNavigationAborted(currentNavigation);
+      return false;
+    }
+    const submitted = !!(options.formData || prepEvent.formData);
+    if (
+      !prepEvent.defaultPrevented &&
+      navigationType !== "traverse" &&
+      !mayShareEntry(from, prepEvent.to, prepEvent.newDocument, submitted)
+    ) {
+      if (submitted) markSubmittedRequestUnusable(prepEvent.to.href);
+      prepEvent.preventDefault();
+    }
+    if (!prepEvent.defaultPrevented && !hasNativeSubmit(currentNavigation)) return true;
+
+    // Abort listeners can synchronously supersede this owner, including via
+    // native submission. Neither a POST nor its response may become a GET.
     notifyNavigationAborted(currentNavigation);
-    if (currentNavigation !== mostRecentNavigation) return;
+    if (currentNavigation !== mostRecentNavigation) return false;
     mostRecentNavigation = undefined;
-    // A refused document load leaves the old DOM in the traversed entry.
-    // Keep all saves suspended (including doPreparation) until a real commit
-    // or a subsequent traversal transfers ownership of the visible page.
+    // Keep saves suspended if a refused reload leaves B visible at A's URL.
     if (!stillOwnsEntry()) {
       setScrollSaveSuspended(false);
-      return;
+      return false;
     }
     if (
       !hasNativeSubmit(currentNavigation) &&
       !prepEvent.signal.aborted &&
       !submittedRequestUnusable &&
-      !options.formData &&
+      !submitted &&
       !prepEvent.formData
     ) {
-      // Traversal already moved the address. Assigning the same fragment can
-      // fire another popstate in the old document and repeat preparation.
-      if (navigationType === "traverse") {
-        location.reload();
-      } else if (options.history === "replace" || strandedEarlyEntry) location.replace(to.href);
+      if (navigationType === "traverse") location.reload();
+      else if (options.history === "replace" || strandedEarlyEntry) location.replace(to.href);
       else location.href = to.href;
     }
-    return;
+    return false;
   }
+  if (!acceptPreparation()) return;
 
   function markSubmittedRequestUnusable(href: string) {
     submittedRequestUnusable = true;
@@ -1247,6 +1252,15 @@ async function transition(
     return;
   }
 
+  // Final eligibility window. No await or application event separates this
+  // decision from the early history write. The subsequent non-cancelable
+  // before-swap event runs with the active ViewTransition, as before.
+  if (!acceptPreparation()) {
+    if (currentTransition === mostRecentTransition) mostRecentTransition = undefined;
+    return;
+  }
+  const preparedTarget = { href: prepEvent.to.href, document: prepEvent.newDocument };
+
   // A submitted form's request may already have changed server state, so a
   // rejected URL write can be neither retried as a document load nor followed
   // by an SPA swap. Its single history write is therefore deferred until the
@@ -1297,6 +1311,7 @@ async function transition(
     if (write.status === "committed" && write.ownsEntry) currentNavigation.ownsEarlyEntry = true;
   }
   const historyCommit: HistoryCommitPlan = {
+    accepted: early === "committed" ? preparedTarget : undefined,
     stillOwnsEntry,
     early,
     insideNativeViewTransition: useNativeViewTransition,
@@ -1450,6 +1465,7 @@ export async function navigate(href: string, options?: Options) {
       const navigation = abortAndRecreateMostRecentNavigation();
       if (navigation !== mostRecentNavigation) return;
       mostRecentNavigation = undefined;
+      if (hasNativeSubmit(navigation)) return;
     }
     // Consume the superseded push just as a soft winner would. A refused
     // document load leaves that unrendered entry available to its successor.
@@ -2095,7 +2111,7 @@ function handleSubmit(ev: SubmitEvent): void {
 
   // Observe same-context native ownership without preventing submission.
   // Check defaultPrevented only after the nested submit dispatch completes.
-  if (mostRecentNavigation?.abortEventEmitted) {
+  if (mostRecentNavigation && !mostRecentNavigation.domCommitStarted) {
     (mostRecentNavigation.nativeSubmits ??= []).push(ev);
   }
   if (

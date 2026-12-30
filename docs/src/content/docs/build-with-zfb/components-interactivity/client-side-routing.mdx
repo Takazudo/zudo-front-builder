@@ -386,7 +386,7 @@ One exception: none of these six events fire for a same-page Back/Forward traver
 
 | Event name | Cancellable | When it fires |
 |---|---|---|
-| `zfb:before-preparation` | Yes | Before the next page is fetched. Cancel to abort the navigation and fall back to a full browser load. |
+| `zfb:before-preparation` | Yes | Before the next page is fetched. Cancel to hand a GET to the browser or stop a submission with a body. |
 | `zfb:after-preparation` | No | After the next page has been fetched and parsed into `event.newDocument`. |
 | `zfb:before-swap` | No | Just before `<head>` and `<body>` are swapped. |
 | `zfb:after-swap` | No | Immediately after the DOM swap; the new body is live but scripts have not yet re-executed. |
@@ -431,6 +431,10 @@ event.loader          // () => Promise<void> — call to execute the default fet
 Calling `event.preventDefault()` hands a GET to the browser if the navigation still owns the request. On Back or Forward the router reloads only if the address and entry still match after abort listeners run. For a [form submission](#form-submissions) with `formData`, cancellation stops the navigation without converting it to a GET or replaying the POST. The same applies if the response lacks the required recovery declaration.
 
 **Entry identity has a browser limit.** When the Navigation API exposes a current entry ID, the router checks it. Otherwise it compares the URL and classic `history.state`. Two entries at the same URL with `null` state look identical to that fallback. Avoid pushing such an entry from an abort listener to take over a pending traversal.
+
+**When to veto a soft visit.** To inspect the response, wrap the loader in `zfb:before-preparation`, await the original loader and call `event.preventDefault()` on that preparation event before your wrapper returns. The router checks the source and destination again after waiting for the preceding transition, immediately before writing a shared entry. A missing declaration at that point prevents the write.
+
+`zfb:before-swap` is non-cancellable. For a native View Transition, the history write has already happened. Removing the recovery declaration from the same accepted document at the same URL lets this visit finish and makes the next cross-page departure native. The site must still support recovery for existing entries. A different document or target URL receives its own eligibility check. A newer navigation can still supersede the pending swap.
 
 ### `zfb:before-swap` event properties
 

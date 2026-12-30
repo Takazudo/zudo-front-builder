@@ -105,7 +105,12 @@ function makeFakeStartViewTransition(onCall?: () => void) {
 }
 
 // Late import after vi.hoisted has primed document.startViewTransition.
-import { init, navigate, supportsViewTransitions } from "../../client-router/router.js";
+import {
+  init,
+  navigate,
+  supportsViewTransitions,
+  syncHistoryEntry,
+} from "../../client-router/router.js";
 
 beforeEach(() => {
   resetDocument();
@@ -960,39 +965,98 @@ describe("null-state traversal supersedes pending navigation", () => {
   );
 });
 
-it.each(["/review-a#part", "/review-a"])("native late veto diagnostic %s", async (target) => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
-  );
-  loads = captureDocumentLoads();
-  const length = history.length;
-  document.addEventListener(
-    "zfb:before-swap",
-    (event) => {
-      (event as Event & { newDocument: Document }).newDocument.head
-        .querySelector('[name="zfb-traversal-recovery"]')!
-        .remove();
-    },
-    { once: true },
-  );
-  await navigate(target);
-  expect({
-    added: history.length - length,
-    pathname: location.pathname,
-    assigned: loads.assigned,
-    replaced: loads.replaced,
-  }).toEqual({
-    added: 0,
-    pathname: "/",
-    assigned: [new URL(target, location.href).href],
-    replaced: [],
-  });
-});
+// The zero-write veto belongs to preparation. Keep the original late
+// mutation as a separate check of the non-cancelable before-swap contract.
+it.each(["/review-a#part", "/review-a"])(
+  "loader veto preserves the original entry for %s",
+  async (target) => {
+    syncHistoryEntry("/", { replace: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
+    );
+    loads = captureDocumentLoads();
+    const length = history.length;
+    document.addEventListener(
+      "zfb:before-preparation",
+      (event) => {
+        const prep = event as Event & { loader: () => Promise<void>; newDocument: Document };
+        const load = prep.loader;
+        prep.loader = async () => {
+          await load();
+          prep.newDocument.head.querySelector('[name="zfb-traversal-recovery"]')!.remove();
+        };
+      },
+      { once: true },
+    );
+    await navigate(target);
+    expect({
+      added: history.length - length,
+      pathname: location.pathname,
+      assigned: loads.assigned,
+      replaced: loads.replaced,
+    }).toEqual({
+      added: 0,
+      pathname: "/",
+      assigned: [new URL(target, location.href).href],
+      replaced: [],
+    });
+  },
+);
+
+it.each(["/review-a#part", "/review-a"])(
+  "native late declaration edit completes only the accepted visit to %s",
+  async (target) => {
+    syncHistoryEntry("/", { replace: true });
+    const fetchMock = vi.fn(async () => htmlResponse(pageHtml("A", "A")));
+    vi.stubGlobal("fetch", fetchMock);
+    loads = captureDocumentLoads();
+    const length = history.length;
+    const push = vi.spyOn(history, "pushState");
+    const start = vi.spyOn(document, "startViewTransition");
+    const seen: string[] = [];
+    const aborted = vi.fn();
+    document.addEventListener("zfb:navigation-aborted", aborted);
+    document.addEventListener(
+      "zfb:before-swap",
+      (event) => {
+        seen.push(String(event.cancelable), location.pathname);
+        event.preventDefault();
+        (event as Event & { newDocument: Document }).newDocument.head
+          .querySelector('[name="zfb-traversal-recovery"]')!
+          .remove();
+      },
+      { once: true },
+    );
+    try {
+      await navigate(target);
+    } finally {
+      document.removeEventListener("zfb:navigation-aborted", aborted);
+    }
+    expect(seen).toEqual(["false", "/review-a"]);
+    expect(aborted).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledOnce();
+    expect(push.mock.invocationCallOrder[0]).toBeLessThan(start.mock.invocationCallOrder[0]!);
+    expect(history.length).toBe(length + 1);
+    expect(location.pathname + location.hash).toBe(target);
+    expect(document.title).toBe("A");
+    expect(document.querySelector("main")?.textContent).toBe("A");
+    expect(document.head.querySelector('[name="zfb-traversal-recovery"]')).toBeNull();
+    expect(loads.replaced).toEqual([]);
+    // The normal post-swap anchor scroll assigns the fragment URL once.
+    expect(loads.assigned).toEqual(target.includes("#") ? [location.href] : []);
+    await navigate("/next");
+    expect(loads.assigned.at(-1)).toBe(new URL("/next", location.href).href);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(push).toHaveBeenCalledOnce();
+  },
+);
 
 // Exercise the last validation after preparation, including the await for
 // the previous transition. The incoming document is still owned by the loader.
 describe("precommit recovery decision (#5387)", () => {
+  beforeEach(() => syncHistoryEntry("/", { replace: true }));
   for (const target of ["/review-a#part", "/review-a"]) {
     it.each(["source", "destination", "prevent"])(
       "honors %s veto before native history for " + target,
@@ -1002,6 +1066,21 @@ describe("precommit recovery decision (#5387)", () => {
           vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
         );
         loads = captureDocumentLoads();
+        let veto!: () => void;
+        const finish = Promise.withResolvers<void>();
+        // An existing native animation can synchronously mutate preparation
+        // on skip. This is after the loader but before the new history write.
+        (document as unknown as { startViewTransition: unknown }).startViewTransition = (
+          cb: VTCallback,
+        ) => ({
+          ...makeFakeStartViewTransition()(cb),
+          finished: finish.promise,
+          skipTransition: () => {
+            veto();
+            finish.resolve();
+          },
+        });
+        await navigate("/previous");
         const length = history.length;
         const push = vi.spyOn(history, "pushState");
         const start = vi.spyOn(document, "startViewTransition");
@@ -1011,22 +1090,13 @@ describe("precommit recovery decision (#5387)", () => {
           "zfb:before-preparation",
           (event) => {
             const prep = event as Event & { newDocument: Document };
-            document.addEventListener(
-              "zfb:after-preparation",
-              () => {
-                // Resume after doPreparation returns but before the synchronous write.
-                queueMicrotask(() =>
-                  queueMicrotask(() => {
-                    if (mode === "prevent") prep.preventDefault();
-                    else
-                      (mode === "source" ? document : prep.newDocument).head
-                        .querySelector('[name="zfb-traversal-recovery"]')!
-                        .remove();
-                  }),
-                );
-              },
-              { once: true },
-            );
+            veto = () => {
+              if (mode === "prevent") prep.preventDefault();
+              else
+                (mode === "source" ? document : prep.newDocument).head
+                  .querySelector('[name="zfb-traversal-recovery"]')!
+                  .remove();
+            };
           },
           { once: true },
         );
@@ -1039,7 +1109,7 @@ describe("precommit recovery decision (#5387)", () => {
         expect(start).not.toHaveBeenCalled();
         expect(swap).not.toHaveBeenCalled();
         expect(history.length).toBe(length);
-        expect(location.pathname).toBe("/");
+        expect(location.pathname).toBe("/previous");
         expect(loads.assigned).toEqual([new URL(target, location.href).href]);
         expect(loads.replaced).toEqual([]);
       },
