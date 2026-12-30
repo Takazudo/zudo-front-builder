@@ -9,6 +9,7 @@ export default function NavB() {
       <head>
         <meta charset="utf-8" />
         <title>nav B</title>
+        <meta name="zfb-traversal-recovery" content="guaranteed" />
         <ClientRouter />
       </head>
       <body>

@@ -989,3 +989,100 @@ it.each(["/review-a#part", "/review-a"])("native late veto diagnostic %s", async
     replaced: [],
   });
 });
+
+// Exercise the last validation after preparation, including the await for
+// the previous transition. The incoming document is still owned by the loader.
+describe("precommit recovery decision (#5387)", () => {
+  for (const target of ["/review-a#part", "/review-a"]) {
+    it.each(["source", "destination", "prevent"])(
+      "honors %s veto before native history for " + target,
+      async (mode) => {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
+        );
+        loads = captureDocumentLoads();
+        const length = history.length;
+        const push = vi.spyOn(history, "pushState");
+        const start = vi.spyOn(document, "startViewTransition");
+        const swap = vi.fn();
+        document.addEventListener("zfb:before-swap", swap);
+        document.addEventListener(
+          "zfb:before-preparation",
+          (event) => {
+            const prep = event as Event & { newDocument: Document };
+            document.addEventListener(
+              "zfb:after-preparation",
+              () => {
+                // Resume after doPreparation returns but before the synchronous write.
+                queueMicrotask(() =>
+                  queueMicrotask(() => {
+                    if (mode === "prevent") prep.preventDefault();
+                    else
+                      (mode === "source" ? document : prep.newDocument).head
+                        .querySelector('[name="zfb-traversal-recovery"]')!
+                        .remove();
+                  }),
+                );
+              },
+              { once: true },
+            );
+          },
+          { once: true },
+        );
+        try {
+          await navigate(target);
+        } finally {
+          document.removeEventListener("zfb:before-swap", swap);
+        }
+        expect(push).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        expect(swap).not.toHaveBeenCalled();
+        expect(history.length).toBe(length);
+        expect(location.pathname).toBe("/");
+        expect(loads.assigned).toEqual([new URL(target, location.href).href]);
+        expect(loads.replaced).toEqual([]);
+      },
+    );
+  }
+
+  it.each(["hard", "native POST"])(
+    "a reentrant %s winner prevents the early push",
+    async (mode) => {
+      init();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => htmlResponse(pageHtml("A", "A"))),
+      );
+      loads = captureDocumentLoads();
+      const length = history.length;
+      const push = vi.spyOn(history, "pushState");
+      const start = vi.spyOn(document, "startViewTransition");
+      const form = document.createElement("form");
+      form.action = "/winner";
+      form.method = "post";
+      form.setAttribute("data-zfb-reload", "");
+      document.body.append(form);
+      const submit = new SubmitEvent("submit", { cancelable: true, bubbles: true });
+      document.addEventListener(
+        "zfb:after-preparation",
+        () => {
+          if (mode === "hard") {
+            document.head.querySelector('[name="zfb-traversal-recovery"]')!.remove();
+            void navigate("/winner", { history: "replace" });
+          } else form.dispatchEvent(submit);
+        },
+        { once: true },
+      );
+      await navigate("/review-a#part");
+      expect(submit.defaultPrevented).toBe(false);
+      expect(push).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+      expect(history.length).toBe(length);
+      expect(loads.assigned).toEqual([]);
+      expect(loads.replaced).toEqual(
+        mode === "hard" ? [new URL("/winner", location.href).href] : [],
+      );
+    },
+  );
+});
