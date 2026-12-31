@@ -15,9 +15,8 @@ python3 scripts/capture-nextest-evidence.py \
   -- -p zfb-watcher -E 'test(recursive_dirs)'
 ```
 
-Use the selected immutable qualification checkout, its normal command-scoped
-build settings, and the existing heavy guard around the wrapper when the command
-requires it. Run commands serially. Do not run another unwrapped nextest writer
+Use the selected immutable qualification checkout and its normal command-scoped
+build settings. Run commands serially. Do not run another nextest writer
 against the same report destination while capturing. The wrapper locks out other
 instances of itself, but cannot coordinate an unwrapped process. Build/test
 arguments after `--` are passed unchanged; it adds no retry or timing changes.

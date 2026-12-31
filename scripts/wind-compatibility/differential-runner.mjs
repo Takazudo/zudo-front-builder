@@ -14,7 +14,6 @@ import {
 import { dirname, extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { registerHooks } from "node:module";
-import { homedir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import {
   browserIdentity,
@@ -914,29 +913,16 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
       "wind_fixture_css",
       "--message-format=json",
     ];
-    const ci = process.env.CI === "true";
-    const executable = ci ? "cargo" : "bash";
-    const commandArgs = ci
-      ? buildArgs
-      : [resolve(homedir(), ".codex/scripts/heavy-guard.sh"), "--", "cargo", ...buildArgs];
-    let run;
-    for (let attempt = 0; ; attempt++) {
-      run = spawnSync(executable, commandArgs, {
-        cwd: fromRoot("."),
-        encoding: "utf8",
-        maxBuffer: 20 * 1024 * 1024,
-        timeout: 0,
-      });
-      if (run.stdout) process.stdout.write(run.stdout);
-      if (run.stderr) process.stderr.write(run.stderr);
-      const verdict = /verdict=(\S+)/.exec(`${run.stdout ?? ""}\n${run.stderr ?? ""}`)?.[1];
-      if (!ci && (run.status === 75 || verdict === "ENV_SUSPECT") && attempt < 1) continue;
-      break;
-    }
-    if (!ci && /verdict=ENV_SUSPECT/.test(`${run.stdout ?? ""}\n${run.stderr ?? ""}`))
-      throw Error("Guarded build remained environment-suspect; defer to CI");
+    const run = spawnSync("cargo", buildArgs, {
+      cwd: fromRoot("."),
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+      timeout: 0,
+    });
+    if (run.stdout) process.stdout.write(run.stdout);
+    if (run.stderr) process.stderr.write(run.stderr);
     if (run.error || run.status !== 0)
-      throw Error(`Guarded Wind build failed: ${run.error?.message ?? run.status}`);
+      throw Error(`Wind build failed: ${run.error?.message ?? run.status}`);
     const artifacts = run.stdout
       .split(/\r?\n/)
       .flatMap((line) => {
@@ -955,11 +941,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
       );
     if (artifacts.length !== 1)
       throw Error(`Expected one Cargo example artifact, got ${artifacts.length}`);
-    writeWindBuildManifest(
-      artifacts[0].executable,
-      manifestPath,
-      ci ? "ci-direct" : "local-heavy-guard",
-    ).catch((error) => {
+    writeWindBuildManifest(artifacts[0].executable, manifestPath, "direct").catch((error) => {
       console.error(error);
       process.exitCode = 1;
     });

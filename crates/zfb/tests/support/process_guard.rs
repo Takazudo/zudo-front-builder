@@ -104,9 +104,9 @@ impl ProcessTreeSpawner {
 
     /// Make the child stoppable with [`ProcessTreeGuard::interrupt`]. On Unix
     /// it resets `SIGINT` to its default disposition in the child: a parent
-    /// started as a background job of a non-interactive shell (as
-    /// `heavy-guard.sh` does) has `SIGINT` ignored, the child inherits that,
-    /// and `sh` cannot even `trap` a signal ignored on entry. On Windows it
+    /// started as a background job of a non-interactive shell has `SIGINT`
+    /// ignored, the child inherits that, and `sh` cannot even `trap` a
+    /// signal ignored on entry. On Windows it
     /// runs the child under the private-console helper (see the module docs).
     pub fn interruptible(mut self) -> Self {
         self.interruptible = true;

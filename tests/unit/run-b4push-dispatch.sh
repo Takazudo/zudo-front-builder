@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline dispatch tests for scripts/run-b4push.sh's optional heavy-guard queue.
+# Offline dispatch tests for scripts/run-b4push.sh.
 # The script is copied into an isolated fixture and every external command it
 # dispatches is stubbed; no Cargo build or test suite is run.
 
@@ -101,29 +101,6 @@ MOCK_DATE
     "$FIXTURE_BIN/node" "$FIXTURE_BIN/git" "$FIXTURE_BIN/sh" "$FIXTURE_BIN/date"
 }
 
-make_guard() {
-  mkdir -p "$(dirname "$1")"
-  cat > "$1" <<'MOCK_GUARD'
-#!/bin/sh
-case "$0" in
-  */.claude/scripts/heavy-guard.sh) log_file="$MOCK_CLAUDE_LOG" ;;
-  */.codex/scripts/heavy-guard.sh) log_file="$MOCK_CODEX_LOG" ;;
-  *) log_file="$MOCK_EXPLICIT_LOG" ;;
-esac
-printf 'CALL: %s\n' "$*" >> "$log_file"
-if [ "${1:-}" != "--" ]; then exit 91; fi
-shift
-if [ -n "${MOCK_GUARD_EXIT_MATCH:-}" ]; then
-  case " $* " in
-    *"$MOCK_GUARD_EXIT_MATCH"*) exit "${MOCK_GUARD_EXIT_STATUS:-1}" ;;
-  esac
-fi
-"$@"
-exit $?
-MOCK_GUARD
-  chmod +x "$1"
-}
-
 run_b4push() {
   RUN_OUTPUT="$CASE_DIR/output.log"
   if env -i \
@@ -132,9 +109,6 @@ run_b4push() {
     MOCK_CARGO_LOG="$CASE_DIR/cargo.log" \
     MOCK_PNPM_LOG="$CASE_DIR/pnpm.log" \
     MOCK_GIT_LOG="$CASE_DIR/git.log" \
-    MOCK_EXPLICIT_LOG="$CASE_DIR/explicit-guard.log" \
-    MOCK_CLAUDE_LOG="$CASE_DIR/claude-guard.log" \
-    MOCK_CODEX_LOG="$CASE_DIR/codex-guard.log" \
     "$@" \
     bash "$FIXTURE_ROOT/scripts/run-b4push.sh" > "$RUN_OUTPUT" 2>&1; then
     RUN_STATUS=0
@@ -143,115 +117,43 @@ run_b4push() {
   fi
 }
 
-# Explicit override wins over both installed paths, and command arguments plus
-# binary environment injection reach the guard and the cargo process intact.
-setup_fixture explicit-nextest
-make_guard "$FIXTURE_HOME/.claude/scripts/heavy-guard.sh"
-make_guard "$FIXTURE_HOME/.codex/scripts/heavy-guard.sh"
-make_guard "$CASE_DIR/selected-guard"
-run_b4push HEAVY_GUARD="$CASE_DIR/selected-guard" B4PUSH_FULL=1 \
-  B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
-assert_status "explicit override b4push succeeds" 0 "$RUN_STATUS"
-assert_contains "$CASE_DIR/explicit-guard.log" 'CALL: -- cargo nextest run --workspace' "nextest workspace args preserved"
-assert_contains "$CASE_DIR/explicit-guard.log" 'CALL: -- cargo test --workspace --doc' "nextest doctest args preserved"
-assert_not_contains "$CASE_DIR/explicit-guard.log" 'ZFB_ESBUILD_BIN' "no esbuild lane remains (#4635)"
-assert_not_contains "$CASE_DIR/explicit-guard.log" '-- --ignored' "no ignored-only lane remains (#4635)"
-assert_not_contains "$CASE_DIR/claude-guard.log" 'CALL:' "explicit guard takes precedence over Claude"
-assert_not_contains "$CASE_DIR/codex-guard.log" 'CALL:' "explicit guard takes precedence over Codex"
-assert_not_contains "$CASE_DIR/explicit-guard.log" 'CALL: -- cargo clippy' "lint stays outside the queue"
-assert_not_contains "$CASE_DIR/explicit-guard.log" 'CALL: -- cargo check' "no-V8 check stays outside the queue"
+# Full pass with nextest: workspace run, doctests, skip flags, and retired lanes.
+setup_fixture nextest-full
+run_b4push B4PUSH_FULL=1 B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
+assert_status "nextest full b4push succeeds" 0 "$RUN_STATUS"
+assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo nextest run --workspace' "nextest workspace args preserved"
+assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo test --workspace --doc' "nextest doctest args preserved"
+assert_not_contains "$CASE_DIR/cargo.log" 'ZFB_ESBUILD_BIN' "no esbuild lane remains (#4635)"
+assert_not_contains "$CASE_DIR/cargo.log" '-- --ignored' "no ignored-only lane remains (#4635)"
+assert_not_contains "$CASE_DIR/cargo.log" 'CALL: cargo clippy --workspace --all-targets' "workspace clippy skip flag remains effective"
+assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo clippy -p zfb-md-extras --features test-utils' "md-extras clippy still runs on a full pass"
 assert_contains "$RUN_OUTPUT" 'JS tests (B4PUSH_SKIP_JS_TEST=1)' "JS skip flag remains effective"
 assert_contains "$RUN_OUTPUT" 'clippy (B4PUSH_SKIP_CLIPPY=1)' "clippy skip flag remains effective"
 assert_not_contains "$CASE_DIR/pnpm.log" 'CALL: pnpm test:workspace' "JS suite command remains skipped"
 
-# With no explicit override, Claude is discovered before Codex. Absence of
-# cargo-nextest retains the cargo test fallback and its embedded doctests.
-setup_fixture discovery-fallback
+# Absence of cargo-nextest retains the cargo test fallback and its embedded doctests.
+setup_fixture cargo-test-fallback
 rm "$FIXTURE_BIN/cargo-nextest"
-make_guard "$FIXTURE_HOME/.claude/scripts/heavy-guard.sh"
-make_guard "$FIXTURE_HOME/.codex/scripts/heavy-guard.sh"
 run_b4push B4PUSH_FULL=1 B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
-assert_status "installed guard discovery b4push succeeds" 0 "$RUN_STATUS"
-assert_contains "$CASE_DIR/claude-guard.log" 'CALL: -- cargo test --workspace' "Claude guard discovered first"
-assert_not_contains "$CASE_DIR/codex-guard.log" 'CALL:' "Codex guard is not selected when Claude guard exists"
+assert_status "cargo test fallback b4push succeeds" 0 "$RUN_STATUS"
 assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo test --workspace' "plain cargo test fallback preserved"
-assert_not_contains "$CASE_DIR/claude-guard.log" 'cargo test --workspace --doc' "fallback does not add redundant doctest command"
+assert_not_contains "$CASE_DIR/cargo.log" 'cargo test --workspace --doc' "fallback does not add redundant doctest command"
 
-# Codex is selected when the earlier Claude path is absent.
-setup_fixture codex-discovery
-rm "$FIXTURE_BIN/cargo-nextest"
-make_guard "$FIXTURE_HOME/.codex/scripts/heavy-guard.sh"
-run_b4push B4PUSH_FULL=1 B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
-assert_status "Codex fallback b4push succeeds" 0 "$RUN_STATUS"
-assert_contains "$CASE_DIR/codex-guard.log" 'CALL: -- cargo test --workspace' "Codex guard discovered when Claude guard is absent"
-
-# A machine without an installed guard runs all queued commands directly.
-setup_fixture missing-guard
-rm "$FIXTURE_BIN/cargo-nextest"
-run_b4push B4PUSH_FULL=1 B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
-assert_status "missing guard b4push succeeds directly" 0 "$RUN_STATUS"
-assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo test --workspace' "missing guard executes queued command directly"
-assert_not_contains "$CASE_DIR/explicit-guard.log" 'CALL:' "missing guard does not invoke a guard"
-
-# CI bypasses a configured guard while preserving direct execution.
-setup_fixture ci-bypass
-make_guard "$CASE_DIR/selected-guard"
-run_b4push CI=true HEAVY_GUARD="$CASE_DIR/selected-guard" B4PUSH_FULL=1 \
-  B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
-assert_status "CI bypass b4push succeeds directly" 0 "$RUN_STATUS"
-assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo nextest run --workspace' "CI executes the queued command directly"
-assert_not_contains "$CASE_DIR/explicit-guard.log" 'CALL:' "CI does not invoke the configured guard"
-
-# A command's non-contention error remains an ordinary failed check.
+# A command error remains an ordinary failed check.
 setup_fixture command-failure
-make_guard "$CASE_DIR/selected-guard"
-run_b4push HEAVY_GUARD="$CASE_DIR/selected-guard" B4PUSH_FULL=1 \
-  B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1 \
+run_b4push B4PUSH_FULL=1 B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1 \
   MOCK_CARGO_FAIL_MATCH='nextest run --workspace' MOCK_CARGO_FAIL_STATUS=23
 assert_status "cargo failure returns b4push failure" 1 "$RUN_STATUS"
 assert_contains "$RUN_OUTPUT" '❌ 1 check(s) failed:' "cargo failure appears in failure summary"
-assert_not_contains "$RUN_OUTPUT" 'heavy-guard contention' "cargo failure is not described as contention"
+assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo nextest run --workspace' "failed command is launched"
 
-# A configured guard that cannot execute is a failed step; do not fall back to
-# a discovered guard or launch the command outside the queue.
-setup_fixture guard-execution-failure
-make_guard "$FIXTURE_HOME/.claude/scripts/heavy-guard.sh"
-: > "$CASE_DIR/non-executable-guard"
-chmod 644 "$CASE_DIR/non-executable-guard"
-run_b4push HEAVY_GUARD="$CASE_DIR/non-executable-guard" B4PUSH_FULL=1 \
-  B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1
-assert_status "unusable explicit guard returns failure" 1 "$RUN_STATUS"
-assert_contains "$RUN_OUTPUT" 'check(s) failed:' "guard execution error appears as failure"
-assert_not_contains "$CASE_DIR/claude-guard.log" 'CALL:' "bad explicit override does not fall back to installed guard"
-assert_not_contains "$CASE_DIR/cargo.log" 'CALL: cargo test --workspace' "bad explicit override never runs a heavy command unguarded"
-assert_not_contains "$CASE_DIR/cargo.log" 'CALL: cargo run -p zfb-content' "bad explicit override never runs asset generation unguarded"
-assert_not_contains "$RUN_OUTPUT" 'heavy-guard contention' "guard execution error is not contention"
-
-# Exit 75 from the guard means that step never ran. It stays out of the
-# assertion/check failure count, makes b4push non-green, and reaches callers.
-setup_fixture contention
-make_guard "$CASE_DIR/selected-guard"
-run_b4push HEAVY_GUARD="$CASE_DIR/selected-guard" B4PUSH_FULL=1 \
-  B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1 \
-  MOCK_GUARD_EXIT_MATCH='cargo nextest run --workspace' MOCK_GUARD_EXIT_STATUS=75
-assert_status "guard contention exit 75 is preserved" 75 "$RUN_STATUS"
-assert_contains "$RUN_OUTPUT" 'heavy-guard contention: cargo nextest run --workspace was not run (exit 75)' "contention identifies command as not run"
-assert_contains "$RUN_OUTPUT" 'heavy step(s) were not run because the heavy-guard queue was contended' "contention summary is explicit"
-assert_not_contains "$RUN_OUTPUT" 'check(s) failed:' "contention is not reported as assertion/check failure"
-assert_not_contains "$RUN_OUTPUT" 'All checks passed' "contention cannot produce a passing summary"
-assert_not_contains "$CASE_DIR/cargo.log" 'CALL: cargo nextest run --workspace' "contended command is never launched"
-
-# The syntax-asset command can pass through the guard and then fail its diff
-# check. The diff's status 75 is not guard contention because the command ran.
+# The syntax-asset command can pass and then fail its diff check.
 setup_fixture diff-failure
-make_guard "$CASE_DIR/selected-guard"
-run_b4push HEAVY_GUARD="$CASE_DIR/selected-guard" B4PUSH_FULL=1 \
-  B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1 MOCK_GIT_DIFF_STATUS=75
+run_b4push B4PUSH_FULL=1 B4PUSH_SKIP_CLIPPY=1 B4PUSH_SKIP_JS_TEST=1 MOCK_GIT_DIFF_STATUS=75
 assert_status "post-command diff failure is ordinary failure" 1 "$RUN_STATUS"
-assert_contains "$CASE_DIR/explicit-guard.log" 'CALL: -- cargo run -p zfb-content --bin generate_syntax_dump --features generate-syntax-dump' "syntax asset generation runs through guard"
-assert_contains "$CASE_DIR/git.log" 'CALL: git diff --exit-code -- crates/zfb-content/assets/syntax-set.packdump' "syntax asset diff remains outside guard"
+assert_contains "$CASE_DIR/cargo.log" 'CALL: cargo run -p zfb-content --bin generate_syntax_dump --features generate-syntax-dump' "syntax asset generation runs directly"
+assert_contains "$CASE_DIR/git.log" 'CALL: git diff --exit-code -- crates/zfb-content/assets/syntax-set.packdump' "syntax asset diff remains after generation"
 assert_contains "$RUN_OUTPUT" 'check(s) failed:' "diff failure is in check failure summary"
-assert_not_contains "$RUN_OUTPUT" 'heavy-guard contention' "post-command diff status is not contention"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

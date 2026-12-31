@@ -136,7 +136,7 @@ class Checks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / 'evidence'
             argv = ['runner', '--source-sha', 'a' * 40, '--output', str(out), '--expected-tests', '1', '--expected-test-name', 'the_test', '--qualification-root', d, '--filter', 'all()']
-            with patch.object(sys, 'argv', argv), patch.object(m, 'output', return_value='/source'), patch.object(m.platform, 'system', return_value='Linux'), patch.dict(m.os.environ, {'HEAVY_GUARD_HELD': '1', 'CARGO_TARGET_DIR': str(Path(d).resolve() / 'target')}):
+            with patch.object(sys, 'argv', argv), patch.object(m, 'output', return_value='/source'), patch.object(m.platform, 'system', return_value='Linux'), patch.dict(m.os.environ, {'CARGO_TARGET_DIR': str(Path(d).resolve() / 'target')}):
                 self.assertEqual(m.main(), 2)
                 self.assertIn('Darwin required', (out / 'receipt.json').read_text())
                 before = (out / 'receipt.json').read_bytes()
