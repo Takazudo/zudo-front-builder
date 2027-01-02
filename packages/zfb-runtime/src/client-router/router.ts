@@ -324,6 +324,9 @@ const RELOAD_MARK = "zfb-router:loaded-address-reload";
 // stamped scroll 0,0, so init must land on the fragment rather than restore
 // that unrendered origin (#5387).
 const FRAGMENT_RELOAD_MARK = "zfb-router:fragment-reload";
+// Bind a recovery mark to the entry that requested the reload. A later visit
+// to the same URL is a different entry and must not consume the old mark.
+const FRAGMENT_RELOAD_ENTRY = "zfb-router:fragment-reload-entry";
 
 /**
  * True when this document was loaded for another address than the current
@@ -375,9 +378,61 @@ function releaseScrollForBrowserNavigation(href: string): void {
   }
 }
 
+// Return auto only when this click will leave the current browsing context.
+// Canceled, download, new-context, and modifier clicks keep manual ownership.
+function nativeClickLeavesCurrentDocument(
+  ev: MouseEvent,
+  linkEl: HTMLAnchorElement | SVGAElement | HTMLAreaElement,
+  href: string,
+  linkTarget: string,
+): boolean {
+  if (ev.defaultPrevented) return false;
+  if (linkEl.hasAttribute("download")) return false;
+  if (linkTarget && linkTarget.toLowerCase() !== "_self") return false;
+  if (leavesWindow(ev)) return false;
+  try {
+    const target = new URL(href, location.href);
+    if (target.origin !== location.origin) return true;
+    return !samePage(new URL(location.href), target);
+  } catch {
+    return false;
+  }
+}
+
+function nativeSubmitLeavesCurrentDocument(
+  ev: SubmitEvent,
+  form: HTMLFormElement,
+  submitter: HTMLElement | null,
+): boolean {
+  if (ev.defaultPrevented) return false;
+  const target = (
+    submitter?.getAttribute("formtarget") ||
+    contentAttribute(form, "target") ||
+    ""
+  ).toLowerCase();
+  if (target && target !== "_self") return false;
+  return true;
+}
+
+function fragmentReloadIdentity(): string {
+  const index = history.state?.index;
+  const id = typeof window !== "undefined" ? (window.navigation?.currentEntry?.id ?? "") : "";
+  return `${location.href}\n${Number.isFinite(index) ? index : ""}\n${id}`;
+}
+
+function clearFragmentReloadMark(): void {
+  try {
+    sessionStorage.removeItem(FRAGMENT_RELOAD_MARK);
+    sessionStorage.removeItem(FRAGMENT_RELOAD_ENTRY);
+  } catch {
+    // Ignore.
+  }
+}
+
 function reloadUnrenderedFragment(): void {
   try {
     sessionStorage.setItem(FRAGMENT_RELOAD_MARK, location.href);
+    sessionStorage.setItem(FRAGMENT_RELOAD_ENTRY, fragmentReloadIdentity());
   } catch {
     // Without sessionStorage the reload still happens; init restores saved scroll.
   }
@@ -410,14 +465,26 @@ function scrollToRecoveredFragment(): boolean {
   let marked = false;
   try {
     marked = sessionStorage.getItem(FRAGMENT_RELOAD_MARK) === location.href;
-    if (marked) sessionStorage.removeItem(FRAGMENT_RELOAD_MARK);
+    if (!marked) return false;
+    const markedEntry = sessionStorage.getItem(FRAGMENT_RELOAD_ENTRY);
+    // A sidecar written for another entry at this URL is stale. Consume it
+    // without treating the current entry as the unrendered reload.
+    if (markedEntry !== null && markedEntry !== fragmentReloadIdentity()) {
+      clearFragmentReloadMark();
+      return false;
+    }
+    clearFragmentReloadMark();
   } catch {
     return false;
   }
-  if (!marked || !location.hash) return false;
+  if (!location.hash) return false;
   const target = fragmentTarget(location.hash);
   if (!target) return false;
+  const ownsEntry = captureEntryOwner();
   target.scrollIntoView();
+  // scrollIntoView can synchronously hand the document to another entry.
+  // Stamp only the entry that requested the fragment landing.
+  if (!ownsEntry()) return true;
   // Auto restoration can still apply the unrendered entry's saved 0,0 after
   // load. Record the fragment landing and take scroll ownership back.
   updateScrollPosition({ scrollX, scrollY });
@@ -1299,7 +1366,10 @@ async function transition(
   // not ours
   if (!transitionEnabledOnThisPage() || location.origin !== to.origin) {
     if (currentNavigation === mostRecentNavigation) mostRecentNavigation = undefined;
-    if (!options.formData) location.href = to.href;
+    if (!options.formData) {
+      releaseScrollForBrowserNavigation(to.href);
+      location.href = to.href;
+    }
     return;
   }
 
@@ -1397,8 +1467,19 @@ async function transition(
       !submitted &&
       !prepEvent.formData
     ) {
-      if (navigationType === "traverse") location.reload();
-      else if (options.history === "replace" || canReusePush()) location.replace(to.href);
+      if (navigationType === "traverse") {
+        // Abort listeners can queue a winner for the next microtask. Reload
+        // only if this traversal still owns the entry after that checkpoint.
+        const ownsEntry = stillOwnsEntry;
+        queueMicrotask(() => {
+          if (mostRecentNavigation) return;
+          if (!ownsEntry()) {
+            setScrollSaveSuspended(false);
+            return;
+          }
+          location.reload();
+        });
+      } else if (options.history === "replace" || canReusePush()) location.replace(to.href);
       else location.href = to.href;
     }
     return false;
@@ -1782,6 +1863,7 @@ export async function navigate(href: string, options?: Options) {
     }
     // Consume the superseded push just as a soft winner would. A refused
     // document load leaves that unrendered entry available to its successor.
+    releaseScrollForBrowserNavigation(url.href);
     if (options?.history === "replace" || canReusePush()) {
       location.replace(url.href);
     } else {
@@ -2352,7 +2434,9 @@ function handleClick(ev: MouseEvent): void {
     // Another handler already handled this event.
     ev.defaultPrevented
   ) {
-    releaseScrollForBrowserNavigation(href);
+    if (nativeClickLeavesCurrentDocument(ev, linkEl, href, linkTarget)) {
+      releaseScrollForBrowserNavigation(href);
+    }
     return;
   }
 
@@ -2434,14 +2518,25 @@ function handleSubmit(ev: SubmitEvent): void {
     contentAttribute(form, "data-zfb-reload") !== null ||
     !routerEligible() ||
     !guaranteesRecovery()
-  )
+  ) {
+    if (nativeSubmitLeavesCurrentDocument(ev, form, submitter)) {
+      const action = new URL(
+        submitter?.getAttribute("formaction") ?? formAction ?? document.URL,
+        document.baseURI,
+      );
+      releaseScrollForBrowserNavigation(action.href);
+    }
     return;
+  }
 
   const rawAction = submitter?.getAttribute("formaction") ?? formAction;
   // Empty actions use the document URL, not its base URL (including for an empty override).
   const action = new URL(rawAction || document.URL, document.baseURI);
   if (location.origin !== action.origin) {
     // No SPA transition in these cases — let browser handle it.
+    if (nativeSubmitLeavesCurrentDocument(ev, form, submitter)) {
+      releaseScrollForBrowserNavigation(action.href);
+    }
     return;
   }
 
@@ -2454,7 +2549,12 @@ function handleSubmit(ev: SubmitEvent): void {
   // POST text/plain stays a single native submission. Decide before FormData
   // and preventDefault so the router never owns the request.
   // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fs-enctype
-  if (encoding === "text/plain") return;
+  if (encoding === "text/plain") {
+    if (nativeSubmitLeavesCurrentDocument(ev, form, submitter)) {
+      releaseScrollForBrowserNavigation(action.href);
+    }
+    return;
+  }
 
   // Native submission abandons a form that "cannot navigate" (is disconnected)
   // after the submit event and again after building the entry list; a formdata
@@ -2466,7 +2566,12 @@ function handleSubmit(ev: SubmitEvent): void {
   if (!isConnectedNode(form) || !inThisDocument(form)) return;
   // Decline an invalidated submitter before FormData and preventDefault(); the
   // browser's own submission still owns it.
-  if (entrySubmitter !== null && !isSubmitButtonOf(entrySubmitter, form)) return;
+  if (entrySubmitter !== null && !isSubmitButtonOf(entrySubmitter, form)) {
+    if (nativeSubmitLeavesCurrentDocument(ev, form, submitter)) {
+      releaseScrollForBrowserNavigation(action.href);
+    }
+    return;
+  }
   const formData = new FormData(form, entrySubmitter ?? undefined);
   if (!isConnectedNode(form) || !inThisDocument(form)) return;
   if (!guaranteesRecovery() || !routerEligible()) {

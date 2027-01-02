@@ -1619,6 +1619,82 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
     expect(history.state).toBeNull();
   });
 
+  async function preventedBackWithQueuedWinner(win: () => void | Promise<void>) {
+    const { assigned, replaced } = captureLoads();
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    const aborted = vi.fn();
+    const prevent = (event: Event) => event.preventDefault();
+    // Register the reaction before Back. Resolving inside the abort listener queues
+    // win in the very next microtask, and the promise follows navigate() to completion.
+    let queueWinner!: () => void;
+    const winner = new Promise<void>((resolve) => {
+      queueWinner = () => resolve();
+    }).then(win);
+    document.addEventListener("zfb:before-preparation", prevent, { once: true });
+    document.addEventListener("zfb:navigation-aborted", aborted);
+    document.addEventListener("zfb:navigation-aborted", queueWinner, { once: true });
+    try {
+      traverseTo("/frag-a#section", null);
+      await winner;
+      // Cross a further microtask checkpoint even for a synchronous History write.
+      await Promise.resolve();
+      expect(aborted).toHaveBeenCalledTimes(1);
+      return { assigned, replaced, reload };
+    } finally {
+      document.removeEventListener("zfb:before-preparation", prevent);
+      document.removeEventListener("zfb:navigation-aborted", aborted);
+      document.removeEventListener("zfb:navigation-aborted", queueWinner);
+    }
+  }
+
+  it("queued abort winner navigates before prevented Back reloads (#5387)", async () => {
+    const fetchMock = fetchFragmentPages();
+    await seedFragmentThenB(fetchMock);
+    fetchMock.mockClear();
+    const target = new URL("/winner", location.href).href;
+    fetchMock.mockImplementationOnce(async (url) => {
+      if (String(url) !== target) throw new Error(`unexpected fetch: ${url}`);
+      return htmlResponse(pageHtml("Winner", '<p id="winner">Winner</p>'));
+    });
+
+    const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() =>
+      navigate("/winner"),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([target]);
+    expect(location.href).toBe(target);
+    expect(document.title).toBe("Winner");
+    expect(document.querySelector("#winner")?.textContent).toBe("Winner");
+    expect(document.querySelector("#a-only, #b-only")).toBeNull();
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("queued abort winner pushes a same-URL null entry on Back (#5387)", async () => {
+    const fetchMock = fetchFragmentPages();
+    await seedFragmentThenB(fetchMock);
+    fetchMock.mockClear();
+    const target = new URL("/frag-a#section", location.href).href;
+    const navigation = { currentEntry: { id: "target" } };
+    vi.stubGlobal("navigation", navigation);
+    const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() => {
+      expect(location.href).toBe(target);
+      expect(history.state).toBeNull();
+      history.pushState(null, "", target);
+      navigation.currentEntry = { id: "winner" };
+    });
+    expect(navigation.currentEntry.id).toBe("winner");
+    expect(location.href).toBe(target);
+    expect(history.state).toBeNull();
+    expect(document.title).toBe("Frag B");
+    expect(document.querySelector("#b-only")?.textContent).toBe("page b");
+    expect(document.querySelector("#a-only")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it.each(["animate", "swap"])(
     "a navigation started by the abort listener wins over prevented Back (fallback=%s, #5387)",
     async (mode) => {

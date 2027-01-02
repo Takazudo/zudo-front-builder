@@ -343,6 +343,26 @@ describe("fragment recovery scroll (#5387)", () => {
     expect(scrollTo).toHaveBeenCalledWith({ left: 0, top: 320 });
   });
 
+  it("canceled cross-page click preserves manual scroll ownership", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/frag-b.html";
+    link.textContent = "B";
+    document.body.appendChild(link);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 2120 }, "", "/frag-a.html#frag-target");
+    history.scrollRestoration = "manual";
+
+    const router = await freshRouter();
+    router.init();
+    link.addEventListener("click", (ev) => ev.preventDefault(), { once: true });
+    expect(history.scrollRestoration).toBe("manual");
+    const before = location.href;
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+
+    expect(location.href).toBe(before);
+    expect(history.scrollRestoration).toBe("manual");
+  });
+
   it("a native cross-page click hands the current entry back to browser scroll restoration", async () => {
     primePage();
     const link = document.createElement("a");
