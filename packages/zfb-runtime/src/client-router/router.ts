@@ -384,22 +384,43 @@ function releaseScrollForBrowserNavigation(href: string): void {
 // The first handler for this event records that value: a later handler must
 // not capture the temporary "auto" and write it back after the restore.
 const dispatchScrollRelease = Symbol.for("zfb.clientRouter.dispatchScrollRelease");
+// Shared across router instances: a later navigation on this page must be
+// visible to the restore scheduled by the handler that first saw the event.
+const navigationEpochSlot = Symbol.for("zfb.clientRouter.navigationEpoch");
+
+function navigationEpoch(): number {
+  return (
+    (globalThis as typeof globalThis & { [navigationEpochSlot]?: number })[navigationEpochSlot] ?? 0
+  );
+}
+
+function noteNavigationOwnership(): void {
+  const g = globalThis as typeof globalThis & { [navigationEpochSlot]?: number };
+  g[navigationEpochSlot] = navigationEpoch() + 1;
+}
 
 function releaseScrollUnlessDispatchCancels(ev: Event, href: string): void {
   const marked = ev as Event & { [dispatchScrollRelease]?: true };
   if (marked[dispatchScrollRelease]) return;
   marked[dispatchScrollRelease] = true;
   const ownsEntry = captureEntryOwner();
+  const epoch = navigationEpoch();
   const previous = history.scrollRestoration;
   releaseScrollForBrowserNavigation(href);
   queueMicrotask(() => {
-    if (!ev.defaultPrevented || !ownsEntry()) return;
+    if (!ev.defaultPrevented || !ownsEntry() || epoch !== navigationEpoch()) return;
     try {
       history.scrollRestoration = previous;
     } catch {
       // Ignore.
     }
   });
+}
+
+function traversedEntryStillUnrendered(): boolean {
+  return (
+    currentEntryUnrendered || documentKey(new URL(location.href)) !== documentKey(renderedLocation)
+  );
 }
 
 // Return auto only when this click will leave the current browsing context.
@@ -1506,7 +1527,9 @@ async function transition(
             !ownsEntry();
           if (mostRecentNavigation === owner) mostRecentNavigation = undefined;
           if (superseded) {
-            setScrollSaveSuspended(false);
+            // A reserved POST or hard navigation can win without rendering.
+            // Keep the pause while the live DOM still shows the page we left.
+            if (!traversedEntryStillUnrendered()) setScrollSaveSuspended(false);
             return;
           }
           location.reload();
@@ -1870,6 +1893,7 @@ export async function navigate(href: string, options?: Options) {
     return;
   }
   const url = new URL(href, location.href);
+  noteNavigationOwnership();
   // An imperative body has no native submitter. Reject before disturbing
   // another navigation; assigning a URL would silently turn it into a GET.
   if (options?.formData && (url.origin !== location.origin || !guaranteesRecovery())) {
@@ -2472,7 +2496,7 @@ function handleClick(ev: MouseEvent): void {
     ev.defaultPrevented
   ) {
     if (nativeClickLeavesCurrentDocument(ev, linkEl, href, linkTarget)) {
-      releaseScrollForBrowserNavigation(href);
+      releaseScrollUnlessDispatchCancels(ev, href);
     }
     return;
   }
@@ -2588,7 +2612,7 @@ function handleSubmit(ev: SubmitEvent): void {
   // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fs-enctype
   if (encoding === "text/plain") {
     if (nativeSubmitLeavesCurrentDocument(ev, form, submitter)) {
-      releaseScrollForBrowserNavigation(action.href);
+      releaseScrollUnlessDispatchCancels(ev, action.href);
     }
     return;
   }

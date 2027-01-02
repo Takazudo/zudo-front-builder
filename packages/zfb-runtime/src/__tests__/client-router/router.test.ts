@@ -1945,6 +1945,62 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
         expect(reload).toHaveBeenCalledTimes(mode === "native" ? 0 : 1);
       },
     );
+
+    it.each(["queued-post", "queued-push", "queued-replace"] as const)(
+      "an uncommitted %s keeps indexed Back scroll through the next navigation (#5387)",
+      async (mode) => {
+        const fetchMock = fetchFragmentPages();
+        const b = await seedFragmentThenB(fetchMock);
+        const form = document.createElement("form");
+        form.action = "/winner";
+        form.method = "post";
+        form.setAttribute("data-zfb-reload", "");
+        document.body.append(form);
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const win = () => {
+          if (mode === "queued-post") {
+            form.dispatchEvent(event);
+            return;
+          }
+          document.head.insertAdjacentHTML(
+            "beforeend",
+            '<meta name="zfb-view-transitions-fallback" content="none">',
+          );
+          return navigate("/winner", { history: mode === "queued-push" ? "push" : "replace" });
+        };
+        document.addEventListener("zfb:before-preparation", (e) => e.preventDefault(), {
+          once: true,
+        });
+        let winner: Promise<unknown> | undefined;
+        document.addEventListener(
+          "zfb:navigation-aborted",
+          () => {
+            winner = Promise.resolve().then(win);
+          },
+          { once: true },
+        );
+        traverseTo("/frag-a#section", { ...b, index: b.index - 1, scrollY: 762, app: 42 });
+        const { assigned, replaced } = captureLoads();
+        await drainHappyDom();
+        expect(winner).toBeDefined();
+        await winner;
+        expect(reload).not.toHaveBeenCalled();
+        expect(history.state.scrollY).toBe(762);
+        expect(document.title).toBe("Frag B");
+        document.head.querySelector('[name="zfb-view-transitions-fallback"]')?.remove();
+        const writes = vi.spyOn(history, "replaceState");
+        fetchMock.mockResolvedValueOnce(htmlResponse(pageHtml("C", "C")));
+        await navigate("/review-c");
+        expect(document.title).toBe("C");
+        expect(
+          writes.mock.calls.filter(([state]) => state?.app === 42 && state.scrollY !== 762),
+        ).toEqual([]);
+        const winnerUrl = new URL("/winner", location.href).href;
+        expect(assigned).toEqual(mode === "queued-push" ? [winnerUrl] : []);
+        expect(replaced).toEqual(mode === "queued-replace" ? [winnerUrl] : []);
+      },
+    );
   });
 
   it("Back from a soft-navigated page to a browser-created A#fragment entry restores A", async () => {

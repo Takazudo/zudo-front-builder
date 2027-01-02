@@ -435,4 +435,66 @@ describe("fragment recovery scroll (#5387)", () => {
     blank.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
     expect(history.scrollRestoration).toBe("manual");
   });
+
+  it.each(["reload-link", "text-plain-post"] as const)(
+    "a later window listener that cancels a native %s keeps manual scroll ownership",
+    async (kind) => {
+      primePage();
+      const post = kind === "text-plain-post";
+      const link = document.createElement("a");
+      link.href = "/b";
+      if (kind === "reload-link") link.setAttribute("data-zfb-reload", "");
+      const form = document.createElement("form");
+      form.action = "/b";
+      form.method = "post";
+      if (post) {
+        addMeta("zfb-traversal-recovery", "guaranteed");
+        form.setAttribute("enctype", "text/plain");
+      }
+      document.body.append(link, form);
+      const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+      history.replaceState(state, "", "/a#section");
+      const router = await freshRouter();
+      router.init();
+      history.scrollRestoration = "manual";
+      const before = location.href;
+      const event = post
+        ? new SubmitEvent("submit", { bubbles: true, cancelable: true })
+        : new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+      window.addEventListener(event.type, (ev) => ev.preventDefault(), { once: true });
+      (post ? form : link).dispatchEvent(event);
+      await drainHappyDom();
+      expect(event.defaultPrevented).toBe(true);
+      expect(location.href).toBe(before);
+      expect(history.state).toEqual(state);
+      expect(history.scrollRestoration).toBe("manual");
+    },
+  );
+
+  it("a later cancelled click that starts a hard replace leaves the newer navigation on auto", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/b";
+    document.body.append(link);
+    const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+    history.replaceState(state, "", "/a#section");
+    const router = await freshRouter();
+    router.init();
+    history.scrollRestoration = "manual";
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    let winner: Promise<void> | undefined;
+    window.addEventListener(
+      "click",
+      (ev) => {
+        ev.preventDefault();
+        winner = router.navigate("/winner", { history: "replace" });
+      },
+      { once: true },
+    );
+    link.dispatchEvent(event);
+    await winner;
+    await drainHappyDom();
+    expect(event.defaultPrevented).toBe(true);
+    expect(history.scrollRestoration).toBe("auto");
+  });
 });
