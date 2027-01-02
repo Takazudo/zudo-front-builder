@@ -1898,6 +1898,53 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
         expect(reload).toHaveBeenCalledTimes(mode === "native" ? 0 : 1);
       },
     );
+
+    it.each(["push", "replace"] as const)(
+      "a queued fallback-none %s from the abort listener wins over prevented Back (#5387)",
+      async (mode) => {
+        const fetchMock = fetchFragmentPages();
+        await seedFragmentThenB(fetchMock);
+        fetchMock.mockClear();
+        const fallback = document.createElement("meta");
+        fallback.name = "zfb-view-transitions-fallback";
+        fallback.content = "none";
+        document.head.appendChild(fallback);
+        const url = new URL("/winner", location.href).href;
+        const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() =>
+          navigate("/winner", { history: mode }),
+        );
+        expect(assigned).toEqual(mode === "push" ? [url] : []);
+        expect(replaced).toEqual(mode === "replace" ? [url] : []);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["native", "cancelled", "blank"] as const)(
+      "a queued %s POST from the abort listener decides the prevented Back reload (#5387)",
+      async (mode) => {
+        const fetchMock = fetchFragmentPages();
+        await seedFragmentThenB(fetchMock);
+        fetchMock.mockClear();
+        const form = document.createElement("form");
+        form.action = "/winner";
+        form.method = "post";
+        form.setAttribute("data-zfb-reload", "");
+        if (mode === "blank") form.target = "_blank";
+        document.body.append(form);
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        if (mode === "cancelled") {
+          document.addEventListener("submit", (e) => e.preventDefault(), { once: true });
+        }
+        const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() => {
+          form.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(mode === "cancelled");
+        expect([...assigned, ...replaced]).toEqual([]);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(reload).toHaveBeenCalledTimes(mode === "native" ? 0 : 1);
+      },
+    );
   });
 
   it("Back from a soft-navigated page to a browser-created A#fragment entry restores A", async () => {

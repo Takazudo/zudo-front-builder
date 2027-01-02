@@ -378,4 +378,61 @@ describe("fragment recovery scroll (#5387)", () => {
 
     expect(history.scrollRestoration).toBe("auto");
   });
+
+  it.each(["click", "submit"] as const)(
+    "a later window listener that cancels a native %s keeps manual scroll ownership",
+    async (kind) => {
+      primePage();
+      const link = document.createElement("a");
+      link.href = "/b";
+      const form = document.createElement("form");
+      form.action = "/b";
+      form.method = "post";
+      document.body.append(link, form);
+      const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+      history.replaceState(state, "", "/a#section");
+      const router = await freshRouter();
+      router.init();
+      history.scrollRestoration = "manual";
+      const before = location.href;
+      const length = history.length;
+      const event =
+        kind === "click"
+          ? new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })
+          : new SubmitEvent("submit", { bubbles: true, cancelable: true });
+      const cancel = vi.fn((ev: Event) => {
+        ev.preventDefault();
+      });
+      window.addEventListener(kind, cancel, { once: true });
+      (kind === "click" ? link : form).dispatchEvent(event);
+      await drainHappyDom();
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(event.defaultPrevented).toBe(true);
+      expect(location.href).toBe(before);
+      expect(history.length).toBe(length);
+      expect(history.state).toEqual(state);
+      expect(history.scrollRestoration).toBe("manual");
+    },
+  );
+
+  it("a cancelled or other-context native click keeps manual scroll ownership", async () => {
+    primePage();
+    const cancelled = document.createElement("a");
+    cancelled.href = "/b";
+    const blank = document.createElement("a");
+    blank.href = "/b";
+    blank.target = "_blank";
+    document.body.append(cancelled, blank);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 2120 }, "", "/a#section");
+    history.scrollRestoration = "manual";
+    const router = await freshRouter();
+    router.init();
+    cancelled.addEventListener("click", (ev) => ev.preventDefault(), { once: true });
+    cancelled.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(history.scrollRestoration).toBe("manual");
+    blank.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    expect(history.scrollRestoration).toBe("manual");
+  });
 });

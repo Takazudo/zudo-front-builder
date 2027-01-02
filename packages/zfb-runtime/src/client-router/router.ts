@@ -378,6 +378,30 @@ function releaseScrollForBrowserNavigation(href: string): void {
   }
 }
 
+// Document handlers run before later window listeners. Release immediately so
+// an uncancelled departure is visible to the current turn, then restore the
+// entry's previous ownership if dispatch ends cancelled on the same entry.
+// The first handler for this event records that value: a later handler must
+// not capture the temporary "auto" and write it back after the restore.
+const dispatchScrollRelease = Symbol.for("zfb.clientRouter.dispatchScrollRelease");
+
+function releaseScrollUnlessDispatchCancels(ev: Event, href: string): void {
+  const marked = ev as Event & { [dispatchScrollRelease]?: true };
+  if (marked[dispatchScrollRelease]) return;
+  marked[dispatchScrollRelease] = true;
+  const ownsEntry = captureEntryOwner();
+  const previous = history.scrollRestoration;
+  releaseScrollForBrowserNavigation(href);
+  queueMicrotask(() => {
+    if (!ev.defaultPrevented || !ownsEntry()) return;
+    try {
+      history.scrollRestoration = previous;
+    } catch {
+      // Ignore.
+    }
+  });
+}
+
 // Return auto only when this click will leave the current browsing context.
 // Canceled, download, new-context, and modifier clicks keep manual ownership.
 function nativeClickLeavesCurrentDocument(
@@ -1454,9 +1478,10 @@ async function transition(
     // native submission. Neither a POST nor its response may become a GET.
     notifyNavigationAborted(currentNavigation);
     if (currentNavigation !== mostRecentNavigation) return false;
-    mostRecentNavigation = undefined;
-    // Keep saves suspended if a refused reload leaves B visible at A's URL.
+    // Keep this traversal as the current owner until the fallback decision.
+    // A queued successor or native submit can still take the entry.
     if (!stillOwnsEntry()) {
+      mostRecentNavigation = undefined;
       setScrollSaveSuspended(false);
       return false;
     }
@@ -1468,19 +1493,31 @@ async function transition(
       !prepEvent.formData
     ) {
       if (navigationType === "traverse") {
-        // Abort listeners can queue a winner for the next microtask. Reload
-        // only if this traversal still owns the entry after that checkpoint.
+        // Abort listeners can queue a winner for the next microtask. Decide
+        // only after that checkpoint, using the later navigation, submit and
+        // entry identity rather than the state at abort time.
+        const owner = currentNavigation;
         const ownsEntry = stillOwnsEntry;
         queueMicrotask(() => {
-          if (mostRecentNavigation) return;
-          if (!ownsEntry()) {
+          const superseded =
+            owner.controller.signal.aborted ||
+            (mostRecentNavigation !== undefined && mostRecentNavigation !== owner) ||
+            hasNativeSubmit(owner) ||
+            !ownsEntry();
+          if (mostRecentNavigation === owner) mostRecentNavigation = undefined;
+          if (superseded) {
             setScrollSaveSuspended(false);
             return;
           }
           location.reload();
         });
-      } else if (options.history === "replace" || canReusePush()) location.replace(to.href);
-      else location.href = to.href;
+      } else {
+        mostRecentNavigation = undefined;
+        if (options.history === "replace" || canReusePush()) location.replace(to.href);
+        else location.href = to.href;
+      }
+    } else {
+      mostRecentNavigation = undefined;
     }
     return false;
   }
@@ -2447,7 +2484,7 @@ function handleClick(ev: MouseEvent): void {
     !mostRecentNavigation &&
     linkEl.getAttribute("data-zfb-history") !== "replace"
   ) {
-    releaseScrollForBrowserNavigation(href);
+    releaseScrollUnlessDispatchCancels(ev, href);
     return;
   }
   ev.preventDefault();
@@ -2524,7 +2561,7 @@ function handleSubmit(ev: SubmitEvent): void {
         submitter?.getAttribute("formaction") ?? formAction ?? document.URL,
         document.baseURI,
       );
-      releaseScrollForBrowserNavigation(action.href);
+      releaseScrollUnlessDispatchCancels(ev, action.href);
     }
     return;
   }
