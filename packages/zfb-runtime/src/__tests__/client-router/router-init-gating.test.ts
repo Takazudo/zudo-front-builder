@@ -497,4 +497,60 @@ describe("fragment recovery scroll (#5387)", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(history.scrollRestoration).toBe("auto");
   });
+
+  it("a rejected FormData navigate after a cancelled click still restores manual scroll", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/b";
+    document.body.append(link);
+    const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+    history.replaceState(state, "", "/a#section");
+    const router = await freshRouter();
+    router.init();
+    history.scrollRestoration = "manual";
+    const before = location.href;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    let rejection: Promise<unknown> | undefined;
+    window.addEventListener(
+      "click",
+      (ev) => {
+        ev.preventDefault();
+        rejection = expect(
+          router.navigate("/submit", { formData: new FormData() }),
+        ).rejects.toMatchObject({ name: "NotSupportedError" });
+      },
+      { once: true },
+    );
+    link.dispatchEvent(event);
+    await rejection;
+    await drainHappyDom();
+    expect(event.defaultPrevented).toBe(true);
+    expect(location.href).toBe(before);
+    expect(history.state).toEqual(state);
+    expect(history.scrollRestoration).toBe("manual");
+  });
+
+  it("a later window listener that cancels a cross-origin text/plain POST keeps manual scroll", async () => {
+    primePage();
+    addMeta("zfb-traversal-recovery", "guaranteed");
+    const form = document.createElement("form");
+    form.action = "https://example.invalid/submit";
+    form.method = "post";
+    form.setAttribute("enctype", "text/plain");
+    document.body.append(form);
+    const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+    history.replaceState(state, "", "/a#section");
+    const router = await freshRouter();
+    router.init();
+    history.scrollRestoration = "manual";
+    const before = location.href;
+    const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+    window.addEventListener("submit", (ev) => ev.preventDefault(), { once: true });
+    form.dispatchEvent(event);
+    await drainHappyDom();
+    expect(event.defaultPrevented).toBe(true);
+    expect(location.href).toBe(before);
+    expect(history.state).toEqual(state);
+    expect(history.scrollRestoration).toBe("manual");
+  });
 });

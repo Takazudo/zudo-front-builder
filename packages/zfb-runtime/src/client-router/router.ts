@@ -1893,7 +1893,6 @@ export async function navigate(href: string, options?: Options) {
     return;
   }
   const url = new URL(href, location.href);
-  noteNavigationOwnership();
   // An imperative body has no native submitter. Reject before disturbing
   // another navigation; assigning a URL would silently turn it into a GET.
   if (options?.formData && (url.origin !== location.origin || !guaranteesRecovery())) {
@@ -1902,6 +1901,7 @@ export async function navigate(href: string, options?: Options) {
       "NotSupportedError",
     );
   }
+  noteNavigationOwnership();
   if (pendingWrite?.installed()) {
     const pending = pendingWrite;
     const current = captureEntryOwner();
@@ -2596,7 +2596,7 @@ function handleSubmit(ev: SubmitEvent): void {
   if (location.origin !== action.origin) {
     // No SPA transition in these cases — let browser handle it.
     if (nativeSubmitLeavesCurrentDocument(ev, form, submitter)) {
-      releaseScrollForBrowserNavigation(action.href);
+      releaseScrollUnlessDispatchCancels(ev, action.href);
     }
     return;
   }
