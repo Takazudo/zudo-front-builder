@@ -320,6 +320,10 @@ let onUnindexedEntry = false;
 
 let loadedAddressChecked = false;
 const RELOAD_MARK = "zfb-router:loaded-address-reload";
+// A recovery reload of a fragment entry that never rendered. The entry is
+// stamped scroll 0,0, so init must land on the fragment rather than restore
+// that unrendered origin (#5387).
+const FRAGMENT_RELOAD_MARK = "zfb-router:fragment-reload";
 
 /**
  * True when this document was loaded for another address than the current
@@ -355,6 +359,69 @@ function takeReloadMark(): boolean {
   } catch {
     return false;
   }
+}
+
+// A router-owned entry keeps scrollRestoration "manual". A later Back that
+// reloads a routerless document then restores neither the saved offset nor
+// the fragment. Hand that entry back to the browser before the native visit
+// (#5387). Same-document fragment links stay on the current entry.
+function releaseScrollForBrowserNavigation(href: string): void {
+  try {
+    const target = new URL(href, location.href);
+    if (target.origin === location.origin && samePage(new URL(location.href), target)) return;
+    history.scrollRestoration = "auto";
+  } catch {
+    // A hostile URL or a history object without scrollRestoration is ignored.
+  }
+}
+
+function reloadUnrenderedFragment(): void {
+  try {
+    sessionStorage.setItem(FRAGMENT_RELOAD_MARK, location.href);
+  } catch {
+    // Without sessionStorage the reload still happens; init restores saved scroll.
+  }
+  try {
+    history.scrollRestoration = "auto";
+  } catch {
+    // Ignore.
+  }
+  location.reload();
+}
+
+function fragmentTarget(hash: string): Element | null {
+  if (!hash || hash === "#") return null;
+  let id = hash.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Keep the raw fragment when it is not valid URI encoding.
+  }
+  const byId = document.getElementById(id);
+  if (byId) return byId;
+  try {
+    return document.querySelector(`[name="${CSS.escape(id)}"]`);
+  } catch {
+    return null;
+  }
+}
+
+function scrollToRecoveredFragment(): boolean {
+  let marked = false;
+  try {
+    marked = sessionStorage.getItem(FRAGMENT_RELOAD_MARK) === location.href;
+    if (marked) sessionStorage.removeItem(FRAGMENT_RELOAD_MARK);
+  } catch {
+    return false;
+  }
+  if (!marked || !location.hash) return false;
+  const target = fragmentTarget(location.hash);
+  if (!target) return false;
+  target.scrollIntoView();
+  // Auto restoration can still apply the unrendered entry's saved 0,0 after
+  // load. Record the fragment landing and take scroll ownership back.
+  updateScrollPosition({ scrollX, scrollY });
+  return true;
 }
 
 // `name` is the address the document was loaded for, also after a redirect, a
@@ -1176,7 +1243,7 @@ function abandonNavigation(
         originalLocation = destination;
         if (hasNativeSubmit(navigation)) return;
       }
-      location.reload();
+      reloadUnrenderedFragment();
     } else if (write.replace) location.replace(destination.href);
     else location.href = destination.href;
   } finally {
@@ -1926,7 +1993,7 @@ function seedPageState(): void {
     // already ran on this page (navigationStateSeeded latched before init):
     // the entry it pushed is stamped scrollX/scrollY 0, and a late-activating
     // init() must not yank the already-scrolled viewport to the top. (#2436)
-    if (!navigationStateSeeded) {
+    if (!navigationStateSeeded && !scrollToRecoveredFragment()) {
       scrollTo({ left: history.state.scrollX, top: history.state.scrollY });
     }
   } else if (transitionEnabledOnThisPage()) {
@@ -2285,6 +2352,7 @@ function handleClick(ev: MouseEvent): void {
     // Another handler already handled this event.
     ev.defaultPrevented
   ) {
+    releaseScrollForBrowserNavigation(href);
     return;
   }
 
@@ -2294,8 +2362,10 @@ function handleClick(ev: MouseEvent): void {
     (!routerEligible() || requiresBoundary(new URL(href))) &&
     !mostRecentNavigation &&
     linkEl.getAttribute("data-zfb-history") !== "replace"
-  )
+  ) {
+    releaseScrollForBrowserNavigation(href);
     return;
+  }
   ev.preventDefault();
   void navigate(href, {
     // data-zfb-history="replace" opts a link into replaceState instead of pushState.
@@ -2399,7 +2469,10 @@ function handleSubmit(ev: SubmitEvent): void {
   if (entrySubmitter !== null && !isSubmitButtonOf(entrySubmitter, form)) return;
   const formData = new FormData(form, entrySubmitter ?? undefined);
   if (!isConnectedNode(form) || !inThisDocument(form)) return;
-  if (!guaranteesRecovery() || !routerEligible()) return;
+  if (!guaranteesRecovery() || !routerEligible()) {
+    releaseScrollForBrowserNavigation(action.href);
+    return;
+  }
   const options: Options = { sourceElement: submitter ?? form };
   if (encoding === null) {
     action.search = urlEncodedFormEntries(formData).toString();

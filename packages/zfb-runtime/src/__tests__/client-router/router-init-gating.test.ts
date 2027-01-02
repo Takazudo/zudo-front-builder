@@ -310,3 +310,52 @@ it("a fresh guaranteed fallback-none document can recover a shared Back without 
   expect(document.title).toBe("Restored A");
   expect(history.state).toEqual(state);
 });
+
+describe("fragment recovery scroll (#5387)", () => {
+  it("init lands a marked fragment reload on the target instead of the unrendered 0,0", async () => {
+    primePage();
+    const target = document.createElement("h2");
+    target.id = "frag-target";
+    document.body.appendChild(target);
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+    history.replaceState({ index: 1, scrollX: 0, scrollY: 0 }, "", "/frag-a.html#frag-target");
+    sessionStorage.setItem("zfb-router:fragment-reload", location.href);
+    const scrollTo = vi.spyOn(window, "scrollTo");
+
+    const router = await freshRouter();
+    router.init();
+
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(history.scrollRestoration).toBe("manual");
+    expect(sessionStorage.getItem("zfb-router:fragment-reload")).toBeNull();
+  });
+
+  it("init still restores a saved offset when the fragment reload mark is absent", async () => {
+    primePage();
+    history.replaceState({ index: 1, scrollX: 0, scrollY: 320 }, "", "/frag-a.html#frag-target");
+    const scrollTo = vi.spyOn(window, "scrollTo");
+
+    const router = await freshRouter();
+    router.init();
+
+    expect(scrollTo).toHaveBeenCalledWith({ left: 0, top: 320 });
+  });
+
+  it("a native cross-page click hands the current entry back to browser scroll restoration", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/frag-b.html";
+    link.textContent = "B";
+    document.body.appendChild(link);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 2120 }, "", "/frag-a.html#frag-target");
+    history.scrollRestoration = "manual";
+
+    const router = await freshRouter();
+    router.init();
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+
+    expect(history.scrollRestoration).toBe("auto");
+  });
+});
