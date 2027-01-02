@@ -65,7 +65,7 @@ import { ClientRouter } from "@takazudo/zfb-runtime";
 import Navigation from "../components/Navigation";
 export default function Page() {
   return <html lang="en">
-    <head><title>${slug}</title><ClientRouter fallback="swap" /></head>
+    <head><title>${slug}</title><meta name="zfb-traversal-recovery" content="guaranteed" /><ClientRouter fallback="swap" /></head>
     <body>
       <a class="brand" href="/first/"><img alt="Home" src="/test.svg" /></a>
       <main tabindex={-1}><h1>${slug}</h1><a href="/second/">Next</a></main>

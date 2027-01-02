@@ -20,7 +20,7 @@
 // so eligibility here is driven entirely by the fallback meta: content="none"
 // makes the page ineligible, its absence yields the "animate" default.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { drainHappyDom, installHappyDomShim, resetDocument } from "./_helpers.js";
 
@@ -64,18 +64,6 @@ function primePage(options: { fallback?: "none" | "animate" | "swap" } = {}): vo
   resetDocument();
   addMeta("zfb-view-transitions-enabled", "true");
   if (options.fallback) addMeta("zfb-view-transitions-fallback", options.fallback);
-}
-
-function appendScript(): HTMLScriptElement {
-  const script = document.createElement("script");
-  script.textContent = `/* ${Math.random()} */`;
-  document.body.appendChild(script);
-  return script;
-}
-
-/** Listener-type names the router registered on window / document. */
-function registeredTypes(spy: { mock: { calls: unknown[][] } }): string[] {
-  return spy.mock.calls.map((c) => String(c[0]));
 }
 
 beforeEach(() => {

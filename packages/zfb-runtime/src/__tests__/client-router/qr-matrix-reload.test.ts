@@ -15,7 +15,7 @@
 // So this dedicated spec defines document.startViewTransition BEFORE the late
 // router import (mirroring how router.test.ts primes the opt-in meta first).
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import {
   captureDocumentLoads,
@@ -23,8 +23,6 @@ import {
   installHappyDomShim,
   resetDocument,
 } from "./_helpers.js";
-import { cancelPendingIslands, mountNewIslands, unmountIslands } from "@takazudo/zfb/runtime";
-
 vi.mock("@takazudo/zfb/runtime", () => ({
   mountNewIslands: vi.fn(),
   cancelPendingIslands: vi.fn(),
@@ -105,12 +103,7 @@ function makeFakeStartViewTransition(onCall?: () => void) {
 }
 
 // Late import after vi.hoisted has primed document.startViewTransition.
-import {
-  init,
-  navigate,
-  supportsViewTransitions,
-  syncHistoryEntry,
-} from "../../client-router/router.js";
+import { init, navigate, syncHistoryEntry } from "../../client-router/router.js";
 
 beforeEach(() => {
   resetDocument();
