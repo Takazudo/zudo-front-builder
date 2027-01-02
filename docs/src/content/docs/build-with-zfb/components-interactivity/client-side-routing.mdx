@@ -5,7 +5,7 @@ sidebar_position: 4
 category: Concepts
 ---
 
-zfb pages are static HTML by default. **`<ClientRouter />`** opts them into SPA-style navigation: clicking a same-origin link fetches the next page in the background, swaps only the `<body>` (and the changed `<head>` nodes), and plays a View Transition animation — without a full browser reload.
+By default, the browser loads a new document when you follow a link to another page. With `<ClientRouter />` and a guarantee that Back and Forward will keep working, eligible same-origin links can instead fetch the next page, swap the `<body>` and changed `<head>` nodes, and play a View Transition.
 
 For a working example of keeping the header still, delaying a loading indicator or switching a dialog preview, follow the [page transitions recipe](../../recipes/page-transitions.mdx).
 
@@ -24,7 +24,7 @@ ClientRouter is optional, and it is separate from both server routing and hydrat
 
 ## Mounting `<ClientRouter />`
 
-Import from `@takazudo/zfb-runtime` and place the component once inside your page `<head>`:
+To enable soft navigation between pages, first check that every participating URL can run ClientRouter on a fresh document load. This includes reloads, error responses and older URLs after a deployment. If you can guarantee this for as long as readers can revisit those history entries, put the following pair in the shared layout’s `<head>`.
 
 ```tsx
 import { ClientRouter } from "@takazudo/zfb-runtime";
@@ -34,6 +34,7 @@ export default function Layout({ children }) {
     <html>
       <head>
         <meta charset="UTF-8" />
+        <meta name="zfb-traversal-recovery" content="guaranteed" />
         <ClientRouter fallback="animate" />
       </head>
       <body>{children}</body>
@@ -42,7 +43,11 @@ export default function Layout({ children }) {
 }
 ```
 
-Mounting the component is all a zfb project needs. The import itself is inert — importing `ClientRouter` from `@takazudo/zfb-runtime` registers no listeners and touches no history — but the build notices the import, ships the client router to the browser, and the router activates there. Activation is idempotent, so multiple mounts on the same page (or HMR re-runs) are safe.
+The layout supplies the recovery declaration explicitly. ClientRouter does not emit it. Use exactly one such tag in the head of each participating page. If it is missing, duplicated or has another value on the current page, cross-page links use browser navigation. If the fetched destination lacks the declaration or ClientRouter, the router hands the GET to the browser before sharing history. Same-page fragments do not require the declaration.
+
+**Why the guarantee lasts beyond deployment.** After a soft visit from A to B, both entries share a document. If Back reloads A without a router, Forward can show B’s URL while A remains on screen. If you cannot maintain recovery, omit the declaration and use native navigation. When migrating, keep recovery code available for all previously shared entries, including those created by older clients. Removing the declaration only stops new cross-page sharing on updated pages. It cannot separate existing entries.
+
+Importing `ClientRouter` from `@takazudo/zfb-runtime` registers no listeners and touches no history. The build detects the component and ships the router to the browser. Activation is idempotent.
 
 The two halves are worth keeping straight when something doesn't work:
 
@@ -64,7 +69,7 @@ The `fallback` prop controls what happens in browsers that do not support `docum
 
 - **`"animate"`** — simulates the transition using CSS animations. zfb sets `data-zfb-transition-fallback="old"` on `<html>` before the swap and `"new"` after. Target these with CSS to replicate the fade/slide you defined for native View Transitions.
 - **`"swap"`** — immediately swaps head and body with no animation.
-- **`"none"`** — skips the router entirely; same-origin links fall back to full-page browser navigation.
+- **`"none"`** — links and form submissions use browser navigation. A page that guarantees recovery still activates traversal handling for existing entries.
 
 ```tsx
 {/* Use full document navigation when native View Transitions are unavailable */}
@@ -87,7 +92,7 @@ For dynamic or computed attribute values that a static preserve-list can't expre
 
 ## Programmatic navigation with `navigate()`
 
-Call `navigate()` from client-side code (inside an island or an event handler) to trigger a soft navigation:
+Call `navigate()` in client code to request navigation. The same cross-page recovery rules apply.
 
 ```tsx
 import { navigate } from "@takazudo/zfb-runtime/client-router";
@@ -101,7 +106,7 @@ await navigate("/search?q=zfb", { history: "replace" });
 
 <Warning title="`<ClientRouter />` must be mounted on the CURRENT page">
 
-`navigate()` only soft-navigates when the page it is called from has `<ClientRouter />` mounted. Internally it checks for the `<meta name="zfb-view-transitions-enabled">` tag that `<ClientRouter />` renders into `<head>`; when that tag is absent it falls back to a plain `location.href` assignment — a full page load, not a soft navigation, with no error or warning.
+For a cross-page GET, `navigate()` uses a document load if the current page lacks either the router marker or the recovery declaration. Calls with a request body have separate [form submission rules](#form-submissions).
 
 Importing `navigate` (or `syncHistoryEntry`) from the root `@takazudo/zfb-runtime` barrel is **not** enough by itself. That barrel is side-effect-free and deliberately does not export `init()`, so importing from it installs no interception listeners — the router never starts watching link clicks or form submits. Each helper keeps its own documented behaviour when you call it directly (`navigate()` still navigates, `syncHistoryEntry()` still writes its history entry); what you don't get is the automatic interception.
 
@@ -120,14 +125,14 @@ type Options = {
 };
 ```
 
-- **`history: "auto"`** (the default when the option is omitted) — creates a new browser history entry via `pushState`. Passing `"push"` explicitly does the same.
-- **`history: "replace"`** — calls `history.replaceState` so no back-button entry is created.
+- **`history: "auto"`** (default) and **`"push"`** request a new entry. A soft page change uses `pushState`.
+- **`history: "replace"`** replaces the current entry using `history.replaceState` for a soft change or `location.replace()` for a direct document load.
 
 `navigate()` is a no-op during SSR and emits a console warning if called on the server.
 
 ### `data-zfb-history` on links
 
-You can opt individual `<a>` tags into `replaceState` without JavaScript:
+Use this attribute to request replacement on an individual link.
 
 ```html
 <a href="/terms" data-zfb-history="replace">Terms</a>
@@ -135,7 +140,7 @@ You can opt individual `<a>` tags into `replaceState` without JavaScript:
 
 ### Opting a link out of the router
 
-Add `data-zfb-reload` to any `<a>` or `<form>` to force a full browser reload for that navigation:
+Add `data-zfb-reload` to an `<a>` or `<form>` to leave it to the browser. A fragment link can still stay in the same document.
 
 ```html
 <a href="/admin" data-zfb-reload>Admin (full reload)</a>
@@ -147,7 +152,7 @@ An inline SVG `<a>` is not an HTML anchor. Its `href` — or `xlink:href` when `
 
 ## Form submissions
 
-`<ClientRouter />` intercepts the same-origin form submits it owns and turns them into a soft navigation through `navigate()`.
+Without the recovery guarantee, the browser handles HTML form submissions, including POST, with the form’s own method and encoding. On a participating page, ClientRouter routes eligible same-origin submissions through `navigate()`.
 
 - **GET** — the fields are serialized into the destination query string and no request body is sent. Encoding does not change this, including an explicit `text/plain`.
 - **POST `application/x-www-form-urlencoded`** — the body is `URLSearchParams`.
@@ -159,7 +164,7 @@ The submitter's `formenctype` wins when that attribute is present, even if its v
 
 `formmethod` wins over the form `method` by the same attribute-presence rule. Only `post` and `dialog` are special. An empty or unrecognized method is GET, and a method that is not `post` is not rewritten into POST. `dialog` stays with the browser. `formaction`, `formmethod`, `formenctype`, and `formtarget` on the submitter override the form, including a control outside the form associated with `form="id"`.
 
-`navigate(url, { formData })` does not fall back to a native submission. With no source form, or with no encoding attribute, that call still sends `FormData`.
+In the browser, `navigate(url, { formData })` rejects with a `DOMException` named `NotSupportedError` if the current page lacks ClientRouter’s marker or the recovery guarantee, or if the target is cross-origin. This check runs even for a same-page submission, before fetching, changing history or cancelling another navigation. Use a native form when you need the browser to submit the body. An accepted call without a source form or encoding attribute sends `FormData`.
 
 - **A submitted request is never sent twice** — a `formData` navigation writes its history entry once, after `zfb:before-swap` has settled the final URL and before the old page is torn down, so it always runs through the simulated transition (the page's `zfb-view-transitions-fallback` setting) rather than a native View Transition. If the browser rejects that history write, the navigation ends with `zfb:navigation-aborted` and the current page left as it was; the router does not resubmit the form or reload its response URL.
 - **An unusable response also ends the navigation** — when the router has sent the `formData` request but cannot use what comes back (a response that is not HTML, a failed fetch, or a redirect to another origin), it ends with `zfb:navigation-aborted` and keeps the current page. It does not follow up with a browser load of the action URL, because that would be a second request.
@@ -176,7 +181,7 @@ A submit falls through to a normal, full browser form submission when any of the
 - another handler already called `event.preventDefault()` on the `submit` event
 - the current page is not router-eligible: the browser has no native View Transitions and the page's `fallback` is `"none"` (for example after a soft navigation to such a page)
 
-`event.formData` on [`zfb:before-preparation`](#navigation-lifecycle-events) is set only for a form-triggered navigation (`undefined` for link clicks and for programmatic `navigate()` calls that don't pass one) — listen there to inspect or react to a submission before it's sent.
+`event.formData` on [`zfb:before-preparation`](#navigation-lifecycle-events) carries the body of a routed POST, including an explicit `navigate()` call with `formData`. Links and GET forms have no body.
 
 ## Deep-linking transient UI state with `syncHistoryEntry()`
 
@@ -381,7 +386,7 @@ One exception: none of these six events fire for a same-page Back/Forward traver
 
 | Event name | Cancellable | When it fires |
 |---|---|---|
-| `zfb:before-preparation` | Yes | Before the next page is fetched. Cancel to abort the navigation and fall back to a full browser load. |
+| `zfb:before-preparation` | Yes | Before the next page is fetched. Cancel to hand a GET to the browser or stop a submission with a body. |
 | `zfb:after-preparation` | No | After the next page has been fetched and parsed into `event.newDocument`. |
 | `zfb:before-swap` | No | Just before `<head>` and `<body>` are swapped. |
 | `zfb:after-swap` | No | Immediately after the DOM swap; the new body is live but scripts have not yet re-executed. |
@@ -423,7 +428,13 @@ event.formData        // FormData | undefined — set for POST form submissions
 event.loader          // () => Promise<void> — call to execute the default fetch; replace to use a custom loader
 ```
 
-Call `event.preventDefault()` to stop the navigation; the router will then trigger a full browser load to the destination. The default loader also prevents the event when it cannot use a fetched page; for a `formData` navigation it has already sent the request, so the router ends the navigation without that browser load (see [Form submissions](#form-submissions)).
+Calling `event.preventDefault()` hands a GET to the browser if the navigation still owns the request. On Back or Forward the router reloads only if the address and entry still match after abort listeners run. For a [form submission](#form-submissions) with `formData`, cancellation stops the navigation without converting it to a GET or replaying the POST. The same applies if the response lacks the required recovery declaration.
+
+**Entry identity has a browser limit.** When the Navigation API exposes a current entry ID, the router checks it. Otherwise it compares the URL and classic `history.state`. Two entries at the same URL with `null` state look identical to that fallback. Avoid pushing such an entry from an abort listener to take over a pending traversal.
+
+**When to veto a soft visit.** To inspect the response, wrap the loader in `zfb:before-preparation`, await the original loader and call `event.preventDefault()` on that preparation event before your wrapper returns. The router checks the source and destination again after waiting for the preceding transition, immediately before writing a shared entry. A missing declaration at that point prevents the write.
+
+`zfb:before-swap` is non-cancellable. For a native View Transition, the history write has already happened. Removing the recovery declaration from the same accepted document at the same URL lets this visit finish and makes the next cross-page departure native. The site must still support recovery for existing entries. A different document or target URL receives its own eligibility check. A newer navigation can still supersede the pending swap.
 
 ### `zfb:before-swap` event properties
 

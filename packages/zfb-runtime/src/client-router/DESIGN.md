@@ -207,3 +207,38 @@ For audit. Each deviation has a NAMED TECHNICAL CAUSE per the guiding principle.
 | 11 | `swapRootAttributes` preserves a consumer-configurable attribute set — `NON_OVERRIDABLE_ZFB_ATTRS` ∪ the names in `<meta name="zfb-preserve-html-attrs">` (emitted by the new `<ClientRouter preserveHtmlAttrs>` prop) | Astro has no consumer-extensible preserve-list. Runtime `<html>` attributes a consumer sets from a persisted island (`data-theme`, `data-sidebar-hidden` from `localStorage`) were wiped on every swap — Takazudo/zudo-front-builder#1103. Additive + opt-in: with no meta the set is exactly `NON_OVERRIDABLE_ZFB_ATTRS`, byte-identical to Astro's behavior. |
 
 All other Astro symbols port verbatim with mechanical `astro:` → `zfb:` and `data-astro-*` → `data-zfb-*` renames.
+
+## Cross-page history recovery (#5387)
+
+After a soft visit from A to B, the entries share a document. Back selects A before preparation runs. Assigning A’s fragment URL again can loop. Reloading A can retain classic history state, but if A returns without a router, Forward can select B while still displaying A. Replacing entries can discard application state or leave a temporary address behind on cancellation.
+
+### Decide before sharing history
+
+- Require the router marker and exactly one `<meta name="zfb-traversal-recovery" content="guaranteed">` in the head for cross-page soft navigation. The site supplies this declaration. A missing, duplicate or invalid declaration on the source leaves cross-page navigation to the browser. A direct GET replacement uses `location.replace()`.
+- Check the incoming document too, including redirects and custom loaders. Finalize eligibility after waiting for the preceding transition and before committing shared history. A GET can fall back to a document load. Same-page fragments and application-managed history retain their existing rules.
+- Leave HTML form submission native without participation. In the browser, reject imperative `navigate(url, { formData })` with `NotSupportedError` before supersession, fetching or history writes if the source cannot guarantee recovery or the target is cross-origin. Never turn a cancelled body into a GET or retry an unusable POST.
+- Traversing existing entries creates no new shared entries. Keep recovery available across deployments, including reloads and error responses, for as long as any shared entry remains reachable. This includes entries created before the declaration existed. Removing the declaration cannot split them. With `fallback="none"` and no native View Transitions, participating documents still activate traversal handling while links and forms stay native.
+
+### Preparation and swap have separate responsibilities
+
+Use the cancelable `zfb:before-preparation` event and its loader for a veto. Revalidate after the last asynchronous wait. A newer navigation or an uncancelled same-context native submission takes precedence. For WebKit, commit the approved URL before starting a native View Transition. Keep `zfb:before-swap` non-cancelable and expose the active transition there.
+
+An early write records approval for one URL and one incoming Document. If a swap listener edits the recovery declaration on that document, finish the committed visit with the router still enabled. The live declaration governs future departures. A replacement document, a retargeted URL or a deferred write must pass a fresh check. A late edit cannot split shared history. Never use the swap event to withdraw a deployment guarantee.
+
+### One owner for the fallback
+
+Keep the pending navigation registered through `zfb:navigation-aborted` so a synchronous soft or hard navigation can supersede it. A prevented GET traversal may reload once only if the owner, signal, address and entry still permit it. Prefer `navigation.currentEntry.id` for identity. Without that ID the fallback compares the address and classic `history.state` by identity. It cannot distinguish two same-URL entries whose state is `null`. Navigation API state and classic History API state are separate. The router does not rewrite application state to tag an entry.
+
+### Rejected fragment after an early write
+
+If a late replacement document, missing router marker or retarget fails validation, the visible page still belongs to the previous URL. A fragment-only `location.replace()` can keep that page alive. For an already committed GET entry, verify ownership after the abort event and reload the exact fragment once. If only the fragment changed, first correct it on that entry with the entire classic state and check ownership again. A refused correction must never load the earlier target. A cancelled reload leaves scroll saves suspended for the unrendered entry. The next router visit can reuse an abandoned push, and a traversal releases it.
+
+### Ownership during a History write
+
+An application can write History synchronously from `currententrychange`. Observe the early write, final write and fragment correction for the duration of the History call. A replacement reuses the key. Only one transition from the preceding ID to a fresh, still-current ID at the intended address can transfer ownership. An earlier capture listener can make the nested event arrive first. A later matching event cannot undo that loss. An update to Navigation API state alone does not transfer the entry.
+
+A refused correction leaves the old claim intact if its entry is still current. A foreign write retires the claim. Protect the winner from outgoing scroll saves until a page renders or traversal takes over. Recheck permission to reuse an abandoned push at the next write or hard departure. A successful `syncHistoryEntry()` takes ownership explicitly. Without entry events, the fallback can detect URL, stack length, classic state key and scalar changes, but cannot prove the identity of indistinguishable replacements. No ownership data is written into application state.
+
+A capture listener registered before the router can request a successor before the router sees the new entry. Resolve its URL immediately, but start the latest still-owned request when that synchronous History call returns. This lets the router check the entire event sequence before deciding whether the successor can reuse the push. A synchronous `syncHistoryEntry()` instead allocates from the index already installed by the browser. A nested sync write may advance that index again.
+
+Between the early write and swap, losing ownership leaves the new entry unrendered. Preserve its scroll and require a real page load or swap before serving another fragment from the visible DOM. The address alone cannot identify the rendered page.

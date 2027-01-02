@@ -685,3 +685,794 @@ test("three documents ?page=1#item → ?page=2#item → ?page=3: repeated Back/F
   }
   expect(errors).toEqual([]);
 });
+
+// #5387: Back has already moved the URL when preparation fails. Assigning that
+// same fragment can fire another popstate in B instead of loading A.
+for (const failure of ["missing router", "prevented preparation", "failed fetch"]) {
+  // Only a declared deployment may share entries. Scriptless hard responses
+  // require a native boundary on departure, before a Back can need recovery.
+  const declaration =
+    failure === "missing router" ? "absent" : failure === "failed fetch" ? "duplicate" : "false";
+  const variants = [
+    { hash: "#frag-target", plain: false, native: false },
+    { hash: "", plain: false, native: false },
+    { hash: "#frag-target", plain: true, native: true },
+    { hash: "#frag-target", plain: true, native: false },
+    { hash: "", plain: true, native: false },
+  ];
+  for (const { hash, plain, native } of variants) {
+    const variant = native
+      ? " (routerless, null state)"
+      : plain
+        ? " (routerless, custom state)"
+        : "";
+    const journey = plain ? `native B (declaration ${declaration})` : `soft B (${failure})`;
+    test(`#5387 Back to A${hash} after ${journey} loads one document and keeps Forward${variant}`, async ({
+      page,
+    }) => {
+      const path = "/frag-a.html";
+      await page.goto(native ? path : path + hash);
+      await waitForInitialLoad(page);
+      if (native) {
+        await page.click("#native-frag-link");
+        await page.waitForFunction(() => location.hash === "#frag-target");
+        expect(await page.evaluate(() => history.state)).toBeNull();
+      }
+      if (hash) await waitForFragmentSettled(page);
+      if (!native) {
+        await page.evaluate(() =>
+          history.replaceState({ ...history.state, app: { draft: 42 } }, ""),
+        );
+      }
+      if (plain) {
+        await page.evaluate((mode) => {
+          const marker = document.head.querySelector('meta[name="zfb-traversal-recovery"]');
+          if (!marker) throw new Error("missing fixture declaration");
+          if (mode === "absent") marker.remove();
+          else if (mode === "duplicate") marker.after(marker.cloneNode(true));
+          else marker.setAttribute("content", "false");
+        }, declaration);
+      }
+      const aState = await page.evaluate(() => history.state);
+      const a = page.url();
+      const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
+      const beforeLength = await page.evaluate(() => history.length);
+      const outbound = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/frag-b.html")
+          outbound.push(request.resourceType());
+      });
+      if (plain) await page.click("#to-frag-b");
+      else await softNavTo(page, "#to-frag-b");
+      await expectFragmentPageB(page);
+      await expect(page).toHaveTitle("Fragment B");
+      expect(outbound).toEqual([plain ? "document" : "fetch"]);
+      const bId = await page.evaluate(() => /** @type {any} */ (window).__docId);
+      expect(bId === original).toBe(!plain);
+      const bState = await page.evaluate(() => history.state);
+      const b = page.url();
+      const length = await page.evaluate(() => history.length);
+
+      expect(length).toBe(beforeLength + 1);
+      // Bound the unfixed loop even when preparation never reaches fetch.
+      // Flag a second popstate in this document so the test fails immediately.
+      await page.evaluate((prevent) => {
+        let traversed = false;
+        window.addEventListener(
+          "popstate",
+          (event) => {
+            if (traversed) {
+              event.stopImmediatePropagation();
+              document.documentElement.dataset.loop = "true";
+            }
+            traversed = true;
+          },
+          { capture: true },
+        );
+        document.addEventListener("zfb:before-preparation", (event) => {
+          sessionStorage.setItem("back-preparation", /** @type {any} */ (event).navigationType);
+          if (prevent) event.preventDefault();
+        });
+      }, failure === "prevented preparation");
+
+      const requests = [];
+      let repeat = false;
+      await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+          const type = route.request().resourceType();
+          requests.push(type);
+          if (requests.length > 2 || (!repeat && type === "fetch" && failure === "failed fetch")) {
+            return route.abort();
+          }
+          if (!plain && (repeat || type === "document" || failure !== "missing router"))
+            return route.continue();
+          const response = await route.fetch();
+          const body = (await response.text())
+            .replace(/<meta name="zfb-traversal-recovery"[^>]*>/, "")
+            .replace(/<meta name="zfb-view-transitions-enabled"[^>]*>/, "")
+            .replace(/<script type="module">[\s\S]*?<\/script>/, "");
+          return route.fulfill({ response, body });
+        },
+      );
+
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForFunction(
+        (id) =>
+          document.documentElement.dataset.loop ||
+          (/** @type {any} */ (window).__docId !== id &&
+            document.readyState === "complete" &&
+            document.querySelector("#a-only")),
+        bId,
+      );
+      expect(await page.evaluate(() => document.documentElement.dataset.loop)).toBeUndefined();
+      await expect(page).toHaveURL(a);
+      await expect(page.locator("h1")).toHaveText("Fragment A");
+      if (plain) {
+        await expect(page.locator('meta[name="zfb-view-transitions-enabled"]')).toHaveCount(0);
+        const state = await page.evaluate(() => history.state);
+        if (native) expect(state).toBeNull();
+        else expect(state).toMatchObject({ index: aState.index, app: { draft: 42 } });
+      }
+      await expect(page).toHaveTitle("Fragment A");
+      await expect(page.locator("#a-only")).toBeVisible();
+      await expect(page.locator("#b-only")).toHaveCount(0);
+      expect(await page.evaluate(() => sessionStorage.getItem("back-preparation"))).toBe(
+        plain ? null : "traverse",
+      );
+      expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(original);
+      expect(await page.evaluate(() => history.length)).toBe(length);
+      expect(requests).toEqual(
+        plain || failure === "prevented preparation" ? ["document"] : ["fetch", "document"],
+      );
+      if (hash) await waitForFragmentSettled(page);
+      if (!plain) {
+        await expect(
+          page.locator('meta[name="zfb-traversal-recovery"][content="guaranteed"]'),
+        ).toHaveCount(1);
+        expect(await page.evaluate(() => history.state)).toMatchObject({
+          index: aState.index,
+          app: { draft: 42 },
+        });
+      }
+      expect(
+        await page.evaluate(
+          () =>
+            document.activeElement === document.body &&
+            document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      if (hash) {
+        const geometry = await page.evaluate(() => {
+          const target = document.querySelector("#frag-target");
+          const nav = document.querySelector("nav");
+          if (!target || !nav) throw new Error("missing fragment or navigation");
+          return {
+            margin: parseFloat(getComputedStyle(target).scrollMarginTop),
+            clear: target.getBoundingClientRect().top >= nav.getBoundingClientRect().bottom,
+            position: getComputedStyle(nav).position,
+          };
+        });
+        expect(geometry).toEqual({ margin: 96, clear: true, position: "fixed" });
+      } else expect(await page.evaluate(() => scrollY)).toBe(0);
+      const recovered = await page.evaluate(() => /** @type {any} */ (window).__docId);
+      await page.goForward({ waitUntil: "commit" });
+      await expect(page).toHaveURL(b);
+      await expect(page).toHaveTitle("Fragment B");
+      await expectFragmentPageB(page);
+      await expect(page.locator("#b-only")).toBeVisible();
+      expect(await page.evaluate(() => history.state.index)).toBe(bState.index);
+      await page.waitForFunction(
+        () => scrollY === 0 && document.documentElement.scrollWidth <= innerWidth,
+      );
+      if (plain) {
+        expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(recovered);
+      }
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      // A second Back must retain the destination and its payload. Let the
+      // guaranteed journey use a successful fetch on this pass.
+      repeat = true;
+
+      requests.length = 0;
+      await page.goBack({ waitUntil: "commit" });
+      await expect(page).toHaveURL(a);
+      await expect(page).toHaveTitle("Fragment A");
+      await expect(page.locator("h1")).toHaveText("Fragment A");
+      await expect(page.locator("#a-only")).toBeVisible();
+      await expect(page.locator("#b-only")).toHaveCount(0);
+      const state = await page.evaluate(() => history.state);
+      if (native) expect(state).toBeNull();
+      else expect(state).toMatchObject({ index: aState.index, app: { draft: 42 } });
+      if (hash) await waitForFragmentSettled(page);
+      expect(requests).toEqual([plain ? "document" : "fetch"]);
+      expect(await page.evaluate(() => history.length)).toBe(length);
+    });
+  }
+}
+
+test("#5387 a navigation started by the abort listener wins over prevented Back", async ({
+  page,
+}) => {
+  await page.goto("/frag-a.html#frag-target");
+  await waitForInitialLoad(page);
+  await waitForFragmentSettled(page);
+  const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
+  await softNavTo(page, "#to-frag-b");
+  await expectFragmentPageB(page);
+  const before = await seqNow(page);
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() || new URL(request.url()).pathname === "/frag-a.html") {
+      requests.push(request.url());
+    }
+  });
+  await page.evaluate(async () => {
+    const { navigate } = await import("/dist/client-router/router.js");
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener(
+      "zfb:navigation-aborted",
+      () => {
+        void navigate("/list.html?page=2");
+      },
+      { once: true },
+    );
+  });
+  await page.goBack({ waitUntil: "commit" });
+  await waitForNavDone(page, before);
+  await expectListPage(page, 2);
+  await expect(page).toHaveTitle("List page 2");
+  await expect(page.locator("#page")).toBeVisible();
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original);
+  expect(await eventNamesSince(page, before)).toEqual([
+    "zfb:before-preparation",
+    "zfb:navigation-aborted",
+    ...FULL_SWAP,
+  ]);
+  expect(requests).toEqual([]);
+});
+
+test("#5387 a native POST started by the abort listener wins over prevented Back", async ({
+  page,
+}) => {
+  await page.goto("/frag-a.html#frag-target");
+  await waitForInitialLoad(page);
+  await waitForFragmentSettled(page);
+  const initial = await page.evaluate(() => /** @type {any} */ (window).__docId);
+  await softNavTo(page, "#to-frag-b");
+  await expectFragmentPageB(page);
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(initial);
+  const requests = [];
+  await page.route(
+    (url) => ["/frag-a.html", "/search-results.html"].includes(url.pathname),
+    (route) => {
+      const request = route.request();
+      requests.push([
+        request.resourceType(),
+        request.method(),
+        new URL(request.url()).pathname,
+        request.postData(),
+      ]);
+      if (requests.length > 1 || request.method() !== "POST") return route.abort();
+      return route.continue();
+    },
+  );
+  await page.evaluate(() => {
+    const form = document.createElement("form");
+    form.action = "/search-results.html";
+    form.method = "post";
+    form.setAttribute("data-zfb-reload", "");
+    const input = document.createElement("input");
+    input.name = "note";
+    input.value = "once";
+    form.append(input);
+    document.body.append(form);
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener("zfb:navigation-aborted", () => form.requestSubmit(), { once: true });
+  });
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page).toHaveURL(/\/search-results\.html$/);
+  await expect(page).toHaveTitle(/Search Results/i);
+  await expect(page.locator("h1")).toHaveText(/Search Results/i);
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(initial);
+  expect(requests).toEqual([["document", "POST", "/search-results.html", "note=once"]]);
+});
+
+// The source and parsed response must participate through preparation. The
+// native before-swap event observes an already committed URL and active VT.
+for (const phase of ["loader", "before-swap"]) {
+  test(`#5387 recovery declaration removed during ${phase} leaves one usable entry`, async ({
+    page,
+  }) => {
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const original = await page.evaluate(() => /** @type {any} */ (window).__docId);
+    const length = await page.evaluate(() => history.length);
+    const seq = await seqNow(page);
+    const requests = [];
+    await page.route(
+      (url) => url.pathname === "/frag-a.html",
+      (route) => {
+        requests.push(route.request().resourceType());
+        return requests.length > 2 ? route.abort() : route.continue();
+      },
+    );
+    await page.evaluate((phase) => {
+      const link = document.getElementById("to-frag-a");
+      if (!link || !document.startViewTransition)
+        throw new Error("requires native View Transitions and fragment fixture");
+      link.setAttribute("href", "/frag-a.html#frag-target");
+      const removeDeclaration = (/** @type {Document} */ doc) => {
+        const marker = doc.head.querySelector('meta[name="zfb-traversal-recovery"]');
+        if (!marker) throw new Error("expected recovery declaration");
+        marker.remove();
+        sessionStorage.setItem("decision-path", location.pathname);
+      };
+      if (phase === "loader") {
+        document.addEventListener(
+          "zfb:before-preparation",
+          (event) => {
+            const prep = /** @type {any} */ (event);
+            const load = prep.loader;
+            prep.loader = async () => {
+              await load();
+              removeDeclaration(prep.newDocument);
+            };
+          },
+          { once: true },
+        );
+      } else {
+        document.addEventListener(
+          "zfb:before-swap",
+          (event) => {
+            if (event.cancelable || !(/** @type {any} */ (event).viewTransition))
+              throw new Error("unexpected swap event");
+            removeDeclaration(/** @type {any} */ (event).newDocument);
+          },
+          { once: true },
+        );
+      }
+    }, phase);
+    await page.click("#to-frag-a");
+    if (phase === "loader") {
+      await page.waitForFunction((id) => /** @type {any} */ (window).__docId !== id, original);
+      await waitForInitialLoad(page);
+    } else {
+      await waitForNavDone(page, seq);
+      expect(await eventNamesSince(page, seq)).toEqual(FULL_SWAP);
+      expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original);
+    }
+    await expectFragmentPageA(page);
+    await expect(page).toHaveTitle("Fragment A");
+    expect(await page.evaluate(() => sessionStorage.getItem("decision-path"))).toBe(
+      phase === "loader" ? "/frag-b.html" : "/frag-a.html",
+    );
+    expect(requests).toEqual(phase === "loader" ? ["fetch", "document"] : ["fetch"]);
+    expect(await page.evaluate(() => history.length)).toBe(length + 1);
+    if (phase === "before-swap") {
+      const outbound = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/frag-b.html")
+          outbound.push(request.resourceType());
+      });
+      await page.click("#to-frag-b");
+      await expectFragmentPageB(page);
+      await expect(page).toHaveTitle("Fragment B");
+      expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(original);
+      expect(outbound).toEqual(["document"]);
+      expect(await page.evaluate(() => history.length)).toBe(length + 2);
+    }
+  });
+}
+
+// A non-cancelable swap listener can invalidate the incoming Document after
+// the browser accepted its URL. A fragment replacement alone can keep B alive.
+for (const change of ["replacement", "router removal", "retarget"]) {
+  test(`#5387 late ${change} loads the final fragment in the early entry`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const initial = await page.evaluate(() => ({
+      id: /** @type {any} */ (window).__docId,
+      index: history.state.index,
+      length: history.length,
+    }));
+    const requests = [];
+    await page.route(
+      (url) => url.pathname === "/frag-a.html",
+      (route) => {
+        requests.push(route.request().resourceType());
+        return requests.length > 2 ? route.abort() : route.continue();
+      },
+    );
+    const start = change === "retarget" ? "#part" : "#frag-target";
+    await page.evaluate(
+      async ({ change, start }) => {
+        const { navigate } = await import("/dist/client-router/router.js");
+        const link = document.getElementById("to-frag-a");
+        if (!link || !document.startViewTransition) throw new Error("requires native VT");
+        link.addEventListener(
+          "click",
+          (event) => {
+            event.preventDefault();
+            void navigate("/frag-a.html" + start, { state: { app: { draft: 42 } } });
+          },
+          { once: true },
+        );
+        window.addEventListener(
+          "popstate",
+          (event) => {
+            // No traversal should occur in B during this handoff.
+            event.stopImmediatePropagation();
+            sessionStorage.setItem("unexpected-pop", "true");
+          },
+          { capture: true },
+        );
+        document.addEventListener(
+          "zfb:before-swap",
+          (event) => {
+            const swap = /** @type {any} */ (event);
+            if (event.cancelable || !swap.viewTransition) throw new Error("expected active VT");
+            sessionStorage.setItem(
+              "early",
+              JSON.stringify({
+                path: location.pathname + location.hash,
+                title: document.title,
+                state: history.state,
+              }),
+            );
+            if (change === "replacement") {
+              swap.newDocument = document.implementation.createHTMLDocument("unapproved");
+            } else if (change === "router removal") {
+              swap.newDocument.head
+                .querySelector('meta[name="zfb-view-transitions-enabled"]')
+                .remove();
+            } else {
+              swap.newDocument.head.querySelector('meta[name="zfb-traversal-recovery"]').remove();
+              swap.to = new URL("#frag-target", swap.to);
+            }
+          },
+          { once: true },
+        );
+        document.addEventListener("zfb:navigation-aborted", () => {
+          sessionStorage.setItem("aborts", String(Number(sessionStorage.getItem("aborts")) + 1));
+        });
+      },
+      { change, start },
+    );
+    await page.click("#to-frag-a");
+    await page.waitForFunction(
+      (id) =>
+        sessionStorage.getItem("unexpected-pop") ||
+        (/** @type {any} */ (window).__docId !== id && document.readyState === "complete"),
+      initial.id,
+    );
+    expect(await page.evaluate(() => sessionStorage.getItem("unexpected-pop"))).toBeNull();
+    await waitForInitialLoad(page);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(initial.id);
+    expect(await page.evaluate(() => sessionStorage.getItem("aborts"))).toBe("1");
+    expect(
+      await page.evaluate(() => JSON.parse(sessionStorage.getItem("early") ?? "null")),
+    ).toEqual({
+      path: "/frag-a.html" + start,
+      title: "Fragment B",
+      state: { index: initial.index + 1, scrollX: 0, scrollY: 0, app: { draft: 42 } },
+    });
+    await expectFragmentPageA(page);
+    await expect(page).toHaveTitle("Fragment A");
+    expect(requests).toEqual(["fetch", "document"]);
+    expect(await page.evaluate(() => history.length)).toBe(initial.length + 1);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: initial.index + 1,
+      app: { draft: 42 },
+    });
+    expect(
+      await page.evaluate(
+        () =>
+          document.activeElement === document.body &&
+          document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    requests.length = 0;
+    await page.goBack({ waitUntil: "commit" });
+    await expect(page).toHaveTitle("Fragment B");
+    await expectFragmentPageB(page);
+    expect(await page.evaluate(() => history.state.index)).toBe(initial.index);
+    await page.goForward({ waitUntil: "commit" });
+    await expect(page).toHaveTitle("Fragment A");
+    await expectFragmentPageA(page);
+    expect(await page.evaluate(() => history.length)).toBe(initial.length + 1);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: initial.index + 1,
+      app: { draft: 42 },
+    });
+    expect(requests).toEqual(["fetch"]);
+    expect(errors).toEqual([]);
+  });
+}
+
+// Use the real Navigation API: replaceState reuses the key, but installs
+// a new ID even when the URL and the classic payload are identical.
+for (const mode of [
+  "raw push",
+  "raw replace",
+  "sync push",
+  "sync replace",
+  "other URL",
+  "nested copy",
+  "cancel",
+]) {
+  test(`#5387 correction interrupted by ${mode} retains the right Back entry`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const original = await page.evaluate(() => ({
+      id: /** @type {any} */ (window).__docId,
+      length: history.length,
+      index: history.state.index,
+    }));
+    const requests = [];
+    await page.route(
+      (url) => ["/frag-a.html", "/frag-b.html"].includes(url.pathname),
+      (route) => {
+        const req = route.request();
+        requests.push([req.resourceType(), new URL(req.url()).pathname]);
+        if (req.isNavigationRequest() || requests.length > 4) return route.abort();
+        return route.continue();
+      },
+    );
+    const before = await seqNow(page);
+    const winner = await page.evaluate(async (mode) => {
+      const { navigate, syncHistoryEntry } = await import("/dist/client-router/router.js");
+      const api = window.navigation;
+      if (!api?.currentEntry || !document.startViewTransition)
+        throw new Error("requires Navigation API and VT");
+      document.addEventListener(
+        "zfb:before-swap",
+        (event) => {
+          const swap = /** @type {any} */ (event);
+          swap.newDocument.head.querySelector('meta[name="zfb-traversal-recovery"]').remove();
+          swap.to = new URL("#other", swap.to);
+        },
+        { once: true },
+      );
+      let changed = 0;
+      let correctionId = "";
+      const change = () => {
+        if (location.hash !== "#other" || changed) return;
+        changed++;
+        const entry = api.currentEntry;
+        if (!entry) throw new Error("missing corrected entry");
+        correctionId = entry.id;
+        const state = { ...history.state, app: { winner: mode } };
+        if (mode === "sync push" || mode === "sync replace")
+          syncHistoryEntry(location.href, { state, replace: mode === "sync replace" });
+        else if (mode === "other URL") history.pushState(state, "", "/frag-b.html?winner");
+        else if (mode === "raw push") history.pushState(state, "", location.href);
+        else if (mode === "nested copy") {
+          history.replaceState(history.state, "", location.href);
+          history.replaceState(history.state, "", location.href);
+          if (api.currentEntry?.key !== entry.key) throw new Error("expected the same key");
+        } else history.replaceState(state, "", location.href);
+      };
+      const cancel = (/** @type {NavigateEvent} */ event) => {
+        if (new URL(event.destination.url).hash !== "#other") return;
+        changed++;
+        event.preventDefault();
+        if (!event.defaultPrevented) throw new Error("correction not cancelled");
+      };
+      if (mode === "cancel") api.addEventListener("navigate", cancel);
+      else api.addEventListener("currententrychange", change, mode === "nested copy");
+      try {
+        await navigate("/frag-a.html#part", { state: { app: { draft: 42 } } });
+      } finally {
+        api.removeEventListener("navigate", cancel);
+        api.removeEventListener("currententrychange", change, mode === "nested copy");
+      }
+      return {
+        changed,
+        correctionId,
+        id: api.currentEntry.id,
+        href: location.href,
+        state: history.state,
+        length: history.length,
+      };
+    }, mode);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-zfb-transition"));
+    expect(winner.changed).toBe(1);
+    expect(winner.id).not.toBe(winner.correctionId);
+    const cancelled = mode === "cancel";
+    const other = mode === "other URL";
+    const extra = other || mode.endsWith("push");
+    expect(winner.href).toBe(
+      new URL(
+        other ? "/frag-b.html?winner" : cancelled ? "/frag-a.html#part" : "/frag-a.html#other",
+        page.url(),
+      ).href,
+    );
+    expect(winner.length).toBe(original.length + (extra ? 2 : 1));
+    expect(winner.state.app).toEqual(
+      cancelled || mode === "nested copy" ? { draft: 42 } : { winner: mode },
+    );
+    expect(await eventNamesSince(page, before)).toEqual([
+      "zfb:before-preparation",
+      "zfb:after-preparation",
+      "zfb:before-swap",
+      "zfb:navigation-aborted",
+    ]);
+    await expect(page).toHaveTitle("Fragment B");
+    await expect(page.locator("#b-only")).toBeVisible();
+    await expect(page.locator("#a-only")).toHaveCount(0);
+    expect(requests).toEqual([["fetch", "/frag-a.html"]]);
+    const next = await seqNow(page);
+    await page.evaluate(async () => {
+      const { navigate } = await import("/dist/client-router/router.js");
+      await navigate("/frag-b.html?later");
+    });
+    await waitForNavDone(page, next);
+    expect(await page.evaluate(() => history.length)).toBe(winner.length + (cancelled ? 0 : 1));
+    const priorId = await page.evaluate(() => {
+      const api = window.navigation;
+      return api.entries().find((entry) => entry.index === api.currentEntry.index - 1)?.id;
+    });
+    if (!cancelled) expect(priorId).toBe(winner.id);
+    await traverseWithSwap(page, () => page.goBack());
+    await expect(page).toHaveURL(
+      cancelled ? new URL("/frag-b.html", page.url()).href : winner.href,
+    );
+    const pageB = other || cancelled;
+    await expect(page).toHaveTitle(pageB ? "Fragment B" : "Fragment A");
+    await expect(page.locator("h1")).toHaveText(pageB ? "Fragment B" : "Fragment A");
+    await expect(page.locator(pageB ? "#b-only" : "#a-only")).toBeVisible();
+    await expect(page.locator(pageB ? "#a-only" : "#b-only")).toHaveCount(0);
+    if (cancelled) expect(await page.evaluate(() => history.state.index)).toBe(original.index);
+    else expect(await page.evaluate(() => history.state)).toEqual(winner.state);
+    expect(
+      await page.evaluate(() => document.activeElement === document.body && scrollY === 0),
+    ).toBe(true);
+    await traverseWithSwap(page, () => page.goForward());
+    await expectFragmentPageB(page);
+    await expect(page).toHaveURL(/\/frag-b\.html\?later$/);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(original.id);
+    expect(requests).toEqual([
+      ["fetch", "/frag-a.html"],
+      ["fetch", "/frag-b.html"],
+      ["fetch", pageB ? "/frag-b.html" : "/frag-a.html"],
+      ["fetch", "/frag-b.html"],
+    ]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("#5387 earlier capture listener's hard winner leaves no phantom Back stop", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await page.goto("/frag-b.html");
+  await waitForInitialLoad(page);
+  const original = await page.evaluate(() => ({
+    id: /** @type {any} */ (window).__docId,
+    length: history.length,
+  }));
+  const requests = [];
+  await page.route(
+    (url) => ["/frag-a.html", "/search-results.html"].includes(url.pathname),
+    (route) => {
+      requests.push([route.request().resourceType(), new URL(route.request().url()).pathname]);
+      return requests.length > 2 ? route.abort() : route.continue();
+    },
+  );
+  await page.evaluate(async () => {
+    const { navigate } = await import("/dist/client-router/router.js");
+    const marker = 'meta[name="zfb-traversal-recovery"]';
+    document.addEventListener(
+      "zfb:before-swap",
+      (event) => {
+        const swap = /** @type {any} */ (event);
+        swap.newDocument.head.querySelector(marker).remove();
+        swap.to = new URL("#other", swap.to);
+      },
+      { once: true },
+    );
+    const winner = () => {
+      if (location.hash !== "#other") return;
+      window.navigation.removeEventListener("currententrychange", winner, true);
+      document.head.querySelector(marker).remove();
+      void navigate("/search-results.html");
+    };
+    window.navigation.addEventListener("currententrychange", winner, true);
+    void navigate("/frag-a.html#part");
+  });
+  await expect(page).toHaveTitle("Search Results");
+  await waitForInitialLoad(page);
+  await expect(page.locator("h1")).toHaveText("Search Results");
+  expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).not.toBe(original.id);
+  expect(await page.evaluate(() => history.length)).toBe(original.length + 1);
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page).toHaveTitle("Fragment B");
+  await expectFragmentPageB(page);
+  expect(requests).toEqual([
+    ["fetch", "/frag-a.html"],
+    ["document", "/search-results.html"],
+  ]);
+  expect(errors).toEqual([]);
+});
+
+for (const mode of ["raw", "sync"]) {
+  test(`#5387 ${mode} replacement before swap protects A's scroll and fetches its next fragment`, async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await page.goto("/frag-b.html");
+    await waitForInitialLoad(page);
+    const requests = [];
+    await page.route(
+      (url) => url.pathname === "/frag-a.html",
+      (route) => {
+        requests.push(route.request().resourceType());
+        return requests.length > 2 ? route.abort() : route.continue();
+      },
+    );
+    const winner = await page.evaluate(async (mode) => {
+      const { navigate, syncHistoryEntry } = await import("/dist/client-router/router.js");
+      const base = history.state.index;
+      const length = history.length;
+      let id;
+      document.addEventListener(
+        "zfb:before-swap",
+        () => {
+          if (mode === "sync")
+            syncHistoryEntry(location.href, { replace: true, state: { winner: true } });
+          else history.replaceState({ ...history.state, winner: true }, "", location.href);
+          id = window.navigation.currentEntry.id;
+        },
+        { once: true },
+      );
+      await navigate("/frag-a.html#part");
+      return { id, length, base, doc: /** @type {any} */ (window).__docId };
+    }, mode);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-zfb-transition"));
+    await expect(page).toHaveTitle("Fragment B");
+    await expect(page.locator("#b-only")).toBeVisible();
+    expect(winner.id).toBeTruthy();
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.addEventListener("scrollend", () => resolve(true), { once: true });
+          scrollTo(0, 321);
+        }),
+    );
+    expect(await page.evaluate(() => scrollY)).toBe(321);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: winner.base + 1,
+      scrollY: 0,
+      winner: true,
+    });
+    const seq = await seqNow(page);
+    await page.evaluate(async () => {
+      const { navigate } = await import("/dist/client-router/router.js");
+      await navigate("/frag-a.html#frag-target");
+    });
+    await waitForNavDone(page, seq);
+    await expectFragmentPageA(page);
+    await expect(page).toHaveTitle("Fragment A");
+    expect(requests).toEqual(["fetch", "fetch"]);
+    expect(await page.evaluate(() => history.length)).toBe(winner.length + 2);
+    expect(await page.evaluate(() => history.state.index)).toBe(winner.base + 2);
+    expect(await page.evaluate(() => /** @type {any} */ (window).__docId)).toBe(winner.doc);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/frag-a\.html#part$/);
+    await page.waitForFunction(() => scrollY === 0);
+    expect(await page.evaluate(() => window.navigation.currentEntry.id)).toBe(winner.id);
+    expect(await page.evaluate(() => history.state)).toMatchObject({
+      index: winner.base + 1,
+      scrollY: 0,
+      winner: true,
+    });
+    await expect(page.locator("#a-only")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}

@@ -249,13 +249,14 @@ describe("init-less navigate() / syncHistoryEntry()", () => {
   });
 
   it("navigate() seeds originalLocation — the lifecycle event's `from` is never undefined", async () => {
+    addMeta("zfb-traversal-recovery", "guaranteed");
     history.replaceState({ index: 0, scrollX: 0, scrollY: 0 }, "", "/nav-base");
     vi.stubGlobal(
       "fetch",
       vi.fn(
         async () =>
           new Response(
-            `<!doctype html><html><head><meta name="zfb-view-transitions-enabled" content="true"><title>T</title></head><body><main>arrived</main></body></html>`,
+            `<!doctype html><html><head><meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true"><title>T</title></head><body><main>arrived</main></body></html>`,
             { headers: { "content-type": "text/html; charset=utf-8" } },
           ),
       ),
@@ -276,5 +277,280 @@ describe("init-less navigate() / syncHistoryEntry()", () => {
     expect(from).toBeInstanceOf(URL);
     expect(from?.pathname).toBe("/nav-base");
     expect(document.querySelector("main")?.textContent).toBe("arrived");
+  });
+});
+
+it("a fresh guaranteed fallback-none document can recover a shared Back without native VT", async () => {
+  primePage({ fallback: "none" });
+  addMeta("zfb-traversal-recovery", "guaranteed");
+  const router = await freshRouter();
+  expect(router.supportsViewTransitions).toBe(false);
+  const listeners = vi.spyOn(window, "addEventListener");
+  router.init();
+  const handler = listeners.mock.calls.find(([type]) => type === "popstate")?.[1] as EventListener;
+  expect(handler).toBeTypeOf("function");
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(
+        '<html><head><meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><title>Restored A</title></head><body>A</body></html>',
+        { headers: { "content-type": "text/html" } },
+      ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const state = { index: -1, scrollX: 0, scrollY: 0, app: 42 };
+  history.replaceState(state, "", "/restored-a");
+  const event = new PopStateEvent("popstate");
+  Object.defineProperty(event, "state", { value: state });
+  const loaded = new Promise<void>((resolve) =>
+    document.addEventListener("zfb:page-load", () => resolve(), { once: true }),
+  );
+  handler(event);
+  await loaded;
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(document.title).toBe("Restored A");
+  expect(history.state).toEqual(state);
+});
+
+describe("fragment recovery scroll (#5387)", () => {
+  it("init lands a marked fragment reload on the target instead of the unrendered 0,0", async () => {
+    primePage();
+    const target = document.createElement("h2");
+    target.id = "frag-target";
+    document.body.appendChild(target);
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+    history.replaceState({ index: 1, scrollX: 0, scrollY: 0 }, "", "/frag-a.html#frag-target");
+    sessionStorage.setItem("zfb-router:fragment-reload", location.href);
+    const scrollTo = vi.spyOn(window, "scrollTo");
+
+    const router = await freshRouter();
+    router.init();
+
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(history.scrollRestoration).toBe("manual");
+    expect(sessionStorage.getItem("zfb-router:fragment-reload")).toBeNull();
+  });
+
+  it("init still restores a saved offset when the fragment reload mark is absent", async () => {
+    primePage();
+    history.replaceState({ index: 1, scrollX: 0, scrollY: 320 }, "", "/frag-a.html#frag-target");
+    const scrollTo = vi.spyOn(window, "scrollTo");
+
+    const router = await freshRouter();
+    router.init();
+
+    expect(scrollTo).toHaveBeenCalledWith({ left: 0, top: 320 });
+  });
+
+  it("canceled cross-page click preserves manual scroll ownership", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/frag-b.html";
+    link.textContent = "B";
+    document.body.appendChild(link);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 2120 }, "", "/frag-a.html#frag-target");
+    history.scrollRestoration = "manual";
+
+    const router = await freshRouter();
+    router.init();
+    link.addEventListener("click", (ev) => ev.preventDefault(), { once: true });
+    expect(history.scrollRestoration).toBe("manual");
+    const before = location.href;
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+
+    expect(location.href).toBe(before);
+    expect(history.scrollRestoration).toBe("manual");
+  });
+
+  it("a native cross-page click hands the current entry back to browser scroll restoration", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/frag-b.html";
+    link.textContent = "B";
+    document.body.appendChild(link);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 2120 }, "", "/frag-a.html#frag-target");
+    history.scrollRestoration = "manual";
+
+    const router = await freshRouter();
+    router.init();
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+
+    expect(history.scrollRestoration).toBe("auto");
+  });
+
+  it.each(["click", "submit"] as const)(
+    "a later window listener that cancels a native %s keeps manual scroll ownership",
+    async (kind) => {
+      primePage();
+      const link = document.createElement("a");
+      link.href = "/b";
+      const form = document.createElement("form");
+      form.action = "/b";
+      form.method = "post";
+      document.body.append(link, form);
+      const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+      history.replaceState(state, "", "/a#section");
+      const router = await freshRouter();
+      router.init();
+      history.scrollRestoration = "manual";
+      const before = location.href;
+      const length = history.length;
+      const event =
+        kind === "click"
+          ? new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })
+          : new SubmitEvent("submit", { bubbles: true, cancelable: true });
+      const cancel = vi.fn((ev: Event) => {
+        ev.preventDefault();
+      });
+      window.addEventListener(kind, cancel, { once: true });
+      (kind === "click" ? link : form).dispatchEvent(event);
+      await drainHappyDom();
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(event.defaultPrevented).toBe(true);
+      expect(location.href).toBe(before);
+      expect(history.length).toBe(length);
+      expect(history.state).toEqual(state);
+      expect(history.scrollRestoration).toBe("manual");
+    },
+  );
+
+  it("a cancelled or other-context native click keeps manual scroll ownership", async () => {
+    primePage();
+    const cancelled = document.createElement("a");
+    cancelled.href = "/b";
+    const blank = document.createElement("a");
+    blank.href = "/b";
+    blank.target = "_blank";
+    document.body.append(cancelled, blank);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 2120 }, "", "/a#section");
+    history.scrollRestoration = "manual";
+    const router = await freshRouter();
+    router.init();
+    cancelled.addEventListener("click", (ev) => ev.preventDefault(), { once: true });
+    cancelled.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(history.scrollRestoration).toBe("manual");
+    blank.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    expect(history.scrollRestoration).toBe("manual");
+  });
+
+  it.each(["reload-link", "text-plain-post"] as const)(
+    "a later window listener that cancels a native %s keeps manual scroll ownership",
+    async (kind) => {
+      primePage();
+      const post = kind === "text-plain-post";
+      const link = document.createElement("a");
+      link.href = "/b";
+      if (kind === "reload-link") link.setAttribute("data-zfb-reload", "");
+      const form = document.createElement("form");
+      form.action = "/b";
+      form.method = "post";
+      if (post) {
+        addMeta("zfb-traversal-recovery", "guaranteed");
+        form.setAttribute("enctype", "text/plain");
+      }
+      document.body.append(link, form);
+      const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+      history.replaceState(state, "", "/a#section");
+      const router = await freshRouter();
+      router.init();
+      history.scrollRestoration = "manual";
+      const before = location.href;
+      const event = post
+        ? new SubmitEvent("submit", { bubbles: true, cancelable: true })
+        : new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+      window.addEventListener(event.type, (ev) => ev.preventDefault(), { once: true });
+      (post ? form : link).dispatchEvent(event);
+      await drainHappyDom();
+      expect(event.defaultPrevented).toBe(true);
+      expect(location.href).toBe(before);
+      expect(history.state).toEqual(state);
+      expect(history.scrollRestoration).toBe("manual");
+    },
+  );
+
+  it("a later cancelled click that starts a hard replace leaves the newer navigation on auto", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/b";
+    document.body.append(link);
+    const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+    history.replaceState(state, "", "/a#section");
+    const router = await freshRouter();
+    router.init();
+    history.scrollRestoration = "manual";
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    let winner: Promise<void> | undefined;
+    window.addEventListener(
+      "click",
+      (ev) => {
+        ev.preventDefault();
+        winner = router.navigate("/winner", { history: "replace" });
+      },
+      { once: true },
+    );
+    link.dispatchEvent(event);
+    await winner;
+    await drainHappyDom();
+    expect(event.defaultPrevented).toBe(true);
+    expect(history.scrollRestoration).toBe("auto");
+  });
+
+  it("a rejected FormData navigate after a cancelled click still restores manual scroll", async () => {
+    primePage();
+    const link = document.createElement("a");
+    link.href = "/b";
+    document.body.append(link);
+    const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+    history.replaceState(state, "", "/a#section");
+    const router = await freshRouter();
+    router.init();
+    history.scrollRestoration = "manual";
+    const before = location.href;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    let rejection: Promise<unknown> | undefined;
+    window.addEventListener(
+      "click",
+      (ev) => {
+        ev.preventDefault();
+        rejection = expect(
+          router.navigate("/submit", { formData: new FormData() }),
+        ).rejects.toMatchObject({ name: "NotSupportedError" });
+      },
+      { once: true },
+    );
+    link.dispatchEvent(event);
+    await rejection;
+    await drainHappyDom();
+    expect(event.defaultPrevented).toBe(true);
+    expect(location.href).toBe(before);
+    expect(history.state).toEqual(state);
+    expect(history.scrollRestoration).toBe("manual");
+  });
+
+  it("a later window listener that cancels a cross-origin text/plain POST keeps manual scroll", async () => {
+    primePage();
+    addMeta("zfb-traversal-recovery", "guaranteed");
+    const form = document.createElement("form");
+    form.action = "https://example.invalid/submit";
+    form.method = "post";
+    form.setAttribute("enctype", "text/plain");
+    document.body.append(form);
+    const state = { index: 7, scrollX: 0, scrollY: 762, app: 42 };
+    history.replaceState(state, "", "/a#section");
+    const router = await freshRouter();
+    router.init();
+    history.scrollRestoration = "manual";
+    const before = location.href;
+    const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+    window.addEventListener("submit", (ev) => ev.preventDefault(), { once: true });
+    form.dispatchEvent(event);
+    await drainHappyDom();
+    expect(event.defaultPrevented).toBe(true);
+    expect(location.href).toBe(before);
+    expect(history.state).toEqual(state);
+    expect(history.scrollRestoration).toBe("manual");
   });
 });

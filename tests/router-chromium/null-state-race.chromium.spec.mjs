@@ -2,7 +2,7 @@
 // @ts-check
 import { test, expect } from "@playwright/test";
 
-const responseHtml = `<!doctype html><html><head><meta name="zfb-view-transitions-enabled" content=""><title>B</title></head><body><h1>Obsolete B</h1></body></html>`;
+const responseHtml = `<!doctype html><html><head><meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><title>B</title></head><body><h1>Obsolete B</h1></body></html>`;
 
 async function boot(page) {
   await page.goto("/page-a.html");

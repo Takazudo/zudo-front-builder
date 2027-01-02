@@ -51,6 +51,10 @@ function enableTransitions(): void {
   meta.setAttribute("name", "zfb-view-transitions-enabled");
   meta.setAttribute("content", "true");
   document.head.appendChild(meta);
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    '<meta name="zfb-traversal-recovery" content="guaranteed">',
+  );
 }
 enableTransitions();
 
@@ -146,7 +150,9 @@ function htmlResponse(body: string, init?: ResponseInit): Response {
 }
 
 function pageHtml(title: string, mainContent: string, optIn = true): string {
-  const optInMeta = optIn ? `<meta name="zfb-view-transitions-enabled" content="true">` : "";
+  const optInMeta = optIn
+    ? `<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true">`
+    : "";
   return `<!doctype html><html><head>
     ${optInMeta}
     <title>${title}</title>
@@ -182,7 +188,7 @@ describe("navigate() — happy path with mocked fetch", () => {
     document.body.innerHTML = `<main>old</main>`;
 
     const replacement = document.implementation.createHTMLDocument("Replacement");
-    replacement.head.innerHTML = `<meta name="zfb-view-transitions-enabled" content="true"><title>Replacement</title>`;
+    replacement.head.innerHTML = `<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true"><title>Replacement</title>`;
     replacement.body.innerHTML = `<main>replacement</main>`;
     const replacementBody = replacement.body;
     const onBeforeSwap = (event: Event) => {
@@ -796,12 +802,12 @@ describe("submitted request whose response cannot be used (#4622)", () => {
     expect(location.href).toBe(before);
   });
 
-  it("still hands a listener-prevented submission to a browser load (no request sent yet)", async () => {
+  it("never converts a listener-prevented submission to a bodyless GET", async () => {
     const fetchMock = vi.fn(async () => htmlResponse(pageHtml("Never", "never")));
     vi.stubGlobal("fetch", fetchMock);
     const prevent = (e: Event) => e.preventDefault();
     document.addEventListener("zfb:before-preparation", prevent);
-    const { assigned } = captureLoads();
+    const { assigned, replaced } = captureLoads();
     const formData = new FormData();
     formData.append("k", "v");
     try {
@@ -811,7 +817,151 @@ describe("submitted request whose response cannot be used (#4622)", () => {
     }
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(assigned.at(-1)).toContain("/api/submit");
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+  });
+});
+
+// #5387: a router on A today cannot guarantee that a future Back will load
+// a router on A. Decide before fetching B or creating shared-document history.
+// These DOM tests observe handoff intent. Actual Back/Forward needs a browser.
+describe("cross-page traversal recovery contract (#5387)", () => {
+  beforeEach(() => {
+    document.head
+      .querySelectorAll('meta[name="zfb-traversal-recovery"]')
+      .forEach((el) => el.remove());
+  });
+
+  it("rejects an unsupported body before cancelling, fetching or writing history", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { assigned, replaced } = captureLoads();
+    const state = { index: 7, app: 42 };
+    history.replaceState(state, "", "/a");
+    const abort = vi.fn();
+    document.addEventListener("zfb:navigation-aborted", abort);
+    try {
+      for (const target of ["/a", "/b", "https://example.org/submit"]) {
+        await expect(navigate(target, { formData: new FormData() })).rejects.toMatchObject({
+          name: "NotSupportedError",
+        });
+      }
+    } finally {
+      document.removeEventListener("zfb:navigation-aborted", abort);
+    }
+    expect(abort).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(history.state).toEqual(state);
+    expect([...assigned, ...replaced]).toEqual([]);
+  });
+
+  it("a rejected body cannot cancel a pending eligible GET", async () => {
+    declareRecovery("guaranteed");
+    const fetchMock = vi.fn(async () => htmlResponse(pageHtml("Winner", "winner")));
+    vi.stubGlobal("fetch", fetchMock);
+    let rejection: Promise<unknown> | undefined;
+    document.addEventListener(
+      "zfb:before-preparation",
+      () => {
+        const marker = document.head.querySelector('meta[name="zfb-traversal-recovery"]')!;
+        marker.remove();
+        rejection = expect(navigate("/submit", { formData: new FormData() })).rejects.toMatchObject(
+          { name: "NotSupportedError" },
+        );
+        document.head.append(marker);
+      },
+      { once: true },
+    );
+    await navigate("/winner");
+    expect(rejection).toBeDefined();
+    await rejection;
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(document.title).toBe("Winner");
+  });
+
+  it("leaves a nonparticipating form submission native", () => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/submit";
+    document.body.append(form);
+    const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each([false, true])(
+    "refuses an undeclared destination without replay (body %s)",
+    async (body) => {
+      declareRecovery("guaranteed");
+      const html = pageHtml("Unsafe B", "B").replace(
+        '<meta name="zfb-traversal-recovery" content="guaranteed">',
+        "",
+      );
+      const fetchMock = vi.fn(async () => htmlResponse(html));
+      vi.stubGlobal("fetch", fetchMock);
+      const { assigned, replaced } = captureLoads();
+      const target = new URL("/unsafe-b", location.href).href;
+      const length = history.length;
+      await navigate(target, { history: "replace", ...(body ? { formData: new FormData() } : {}) });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(assigned).toEqual([]);
+      expect(replaced).toEqual(body ? [] : [target]);
+      expect(history.length).toBe(length);
+      expect(document.title).not.toBe("Unsafe B");
+    },
+  );
+
+  function declareRecovery(content: string) {
+    const meta = document.createElement("meta");
+    meta.name = "zfb-traversal-recovery";
+    meta.content = content;
+    document.head.appendChild(meta);
+  }
+
+  for (const mode of ["push", "replace"] as const) {
+    it.each([null, "false"])(
+      `uses native ${mode} before preparation for declaration %s`,
+      async (value) => {
+        if (value !== null) declareRecovery(value);
+        const fetchMock = vi.fn(async () => htmlResponse(pageHtml("B", "B")));
+        vi.stubGlobal("fetch", fetchMock);
+        const state = { index: 7, scrollX: 0, scrollY: 0, app: { draft: 42 } };
+        history.replaceState(state, "", "/a#part");
+        const target = new URL("/b", location.href).href;
+        const length = history.length;
+        const { assigned, replaced } = captureLoads();
+        const prepare = vi.fn();
+        document.addEventListener("zfb:before-preparation", prepare);
+        try {
+          await navigate("/b", { history: mode });
+        } finally {
+          document.removeEventListener("zfb:before-preparation", prepare);
+        }
+        expect(prepare).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(assigned).toEqual(mode === "push" ? [target] : []);
+        expect(replaced).toEqual(mode === "replace" ? [target] : []);
+        // No browser commit in this spy: a cancelled handoff keeps A intact.
+        expect(history.length).toBe(length);
+        expect(history.state).toEqual(state);
+        expect(location.pathname + location.hash).toBe("/a#part");
+      },
+    );
+  }
+
+  it("allows a soft page change inside a declared recovery domain", async () => {
+    declareRecovery("guaranteed");
+    const html = pageHtml("Guaranteed B", '<p id="b-only">B</p>');
+    const fetchMock = vi.fn(async () => htmlResponse(html));
+    vi.stubGlobal("fetch", fetchMock);
+    const { assigned, replaced } = captureLoads();
+    await navigate("/guaranteed-b");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(document.title).toBe("Guaranteed B");
+    expect(document.querySelector("#b-only")?.textContent).toBe("B");
+    expect(location.pathname).toBe("/guaranteed-b");
   });
 });
 
@@ -1421,6 +1571,437 @@ describe("browser-created (null-state) fragment entries (#4165)", () => {
     expect(document.title).toBe("Frag B");
     return { ...(history.state as { index: number; scrollX: number; scrollY: number }) };
   }
+
+  it.each([false, true])(
+    "prevented Back reloads only the exact entry (#5387, changed hash: %s)",
+    async (changedHash) => {
+      await seedFragmentThenB(fetchFragmentPages());
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      document.addEventListener(
+        "zfb:before-preparation",
+        (event) => {
+          event.preventDefault();
+          if (changedHash) history.replaceState(null, "", "/frag-a#different");
+        },
+        { once: true },
+      );
+      const target = new URL("/frag-a#section", location.href).href;
+      traverseTo(target, null);
+      const { assigned } = captureLoads();
+      await drainHappyDom();
+      expect(reload).toHaveBeenCalledTimes(changedHash ? 0 : 1);
+      expect(assigned).toEqual([]);
+    },
+  );
+
+  it("a same-URL entry substituted by an abort listener is not reloaded (#5387)", async () => {
+    await seedFragmentThenB(fetchFragmentPages());
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    const navigation = { currentEntry: { id: "target" } };
+    vi.stubGlobal("navigation", navigation);
+    document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+      once: true,
+    });
+    document.addEventListener(
+      "zfb:navigation-aborted",
+      () => {
+        history.pushState(null, "", location.href);
+        navigation.currentEntry = { id: "winner" };
+      },
+      { once: true },
+    );
+    traverseTo("/frag-a#section", null);
+    const { assigned, replaced } = captureLoads();
+    await drainHappyDom();
+    expect(navigation.currentEntry.id).toBe("winner");
+    expect(reload).not.toHaveBeenCalled();
+    expect([...assigned, ...replaced]).toEqual([]);
+    expect(history.state).toBeNull();
+  });
+
+  async function preventedBackWithQueuedWinner(win: () => void | Promise<void>) {
+    const { assigned, replaced } = captureLoads();
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    const aborted = vi.fn();
+    const prevent = (event: Event) => event.preventDefault();
+    // Register the reaction before Back. Resolving inside the abort listener queues
+    // win in the very next microtask, and the promise follows navigate() to completion.
+    let queueWinner!: () => void;
+    const winner = new Promise<void>((resolve) => {
+      queueWinner = () => resolve();
+    }).then(win);
+    document.addEventListener("zfb:before-preparation", prevent, { once: true });
+    document.addEventListener("zfb:navigation-aborted", aborted);
+    document.addEventListener("zfb:navigation-aborted", queueWinner, { once: true });
+    try {
+      traverseTo("/frag-a#section", null);
+      await winner;
+      // Cross a further microtask checkpoint even for a synchronous History write.
+      await Promise.resolve();
+      expect(aborted).toHaveBeenCalledTimes(1);
+      return { assigned, replaced, reload };
+    } finally {
+      document.removeEventListener("zfb:before-preparation", prevent);
+      document.removeEventListener("zfb:navigation-aborted", aborted);
+      document.removeEventListener("zfb:navigation-aborted", queueWinner);
+    }
+  }
+
+  it("queued abort winner navigates before prevented Back reloads (#5387)", async () => {
+    const fetchMock = fetchFragmentPages();
+    await seedFragmentThenB(fetchMock);
+    fetchMock.mockClear();
+    const target = new URL("/winner", location.href).href;
+    fetchMock.mockImplementationOnce(async (url) => {
+      if (String(url) !== target) throw new Error(`unexpected fetch: ${url}`);
+      return htmlResponse(pageHtml("Winner", '<p id="winner">Winner</p>'));
+    });
+
+    const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() =>
+      navigate("/winner"),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([target]);
+    expect(location.href).toBe(target);
+    expect(document.title).toBe("Winner");
+    expect(document.querySelector("#winner")?.textContent).toBe("Winner");
+    expect(document.querySelector("#a-only, #b-only")).toBeNull();
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("queued abort winner pushes a same-URL null entry on Back (#5387)", async () => {
+    const fetchMock = fetchFragmentPages();
+    await seedFragmentThenB(fetchMock);
+    fetchMock.mockClear();
+    const target = new URL("/frag-a#section", location.href).href;
+    const navigation = { currentEntry: { id: "target" } };
+    vi.stubGlobal("navigation", navigation);
+    const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() => {
+      expect(location.href).toBe(target);
+      expect(history.state).toBeNull();
+      history.pushState(null, "", target);
+      navigation.currentEntry = { id: "winner" };
+    });
+    expect(navigation.currentEntry.id).toBe("winner");
+    expect(location.href).toBe(target);
+    expect(history.state).toBeNull();
+    expect(document.title).toBe("Frag B");
+    expect(document.querySelector("#b-only")?.textContent).toBe("page b");
+    expect(document.querySelector("#a-only")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(assigned).toEqual([]);
+    expect(replaced).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each(["animate", "swap"])(
+    "a navigation started by the abort listener wins over prevented Back (fallback=%s, #5387)",
+    async (mode) => {
+      const fetchMock = fetchFragmentPages();
+      await seedFragmentThenB(fetchMock);
+      fetchMock.mockClear();
+      const fallback = document.createElement("meta");
+      fallback.name = "zfb-view-transitions-fallback";
+      fallback.content = mode;
+      document.head.appendChild(fallback);
+      fetchMock.mockResolvedValueOnce(
+        htmlResponse(pageHtml("Winner", '<p id="winner">Winner</p>')),
+      );
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      let winner: Promise<void> | undefined;
+      document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+        once: true,
+      });
+      document.addEventListener(
+        "zfb:navigation-aborted",
+        () => {
+          winner = navigate("/winner");
+        },
+        { once: true },
+      );
+
+      traverseTo("/frag-a#section", null);
+      const { assigned, replaced } = captureLoads();
+      await drainHappyDom();
+      expect(winner).toBeDefined();
+      await winner;
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(location.pathname).toBe("/winner");
+      expect(document.title).toBe("Winner");
+      expect(document.querySelector("#winner")).not.toBeNull();
+      expect(assigned).toEqual([]);
+      expect(replaced).toEqual([]);
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
+
+  for (const historyMode of ["push", "replace"] as const) {
+    it.each(["indexed", "null"])(
+      `abort listener's hard ${historyMode} wins over prevented Back to %s state (#5387)`,
+      async (entry) => {
+        const fetchMock = fetchFragmentPages();
+        const b = await seedFragmentThenB(fetchMock);
+        fetchMock.mockClear();
+        expect(supportsViewTransitions).toBe(false);
+        const fallback = document.createElement("meta");
+        fallback.name = "zfb-view-transitions-fallback";
+        fallback.content = "none";
+        document.head.appendChild(fallback);
+
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        document.addEventListener("zfb:before-preparation", (event) => event.preventDefault(), {
+          once: true,
+        });
+        document.addEventListener(
+          "zfb:navigation-aborted",
+          () => {
+            void navigate("/winner", { history: historyMode });
+          },
+          { once: true },
+        );
+
+        traverseTo("/frag-a#section", entry === "null" ? null : { ...b, index: b.index - 1 });
+        const { assigned, replaced } = captureLoads();
+        await drainHappyDom();
+        const winner = new URL("/winner", location.href).href;
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(assigned).toEqual(historyMode === "push" ? [winner] : []);
+        expect(replaced).toEqual(historyMode === "replace" ? [winner] : []);
+        expect(reload).not.toHaveBeenCalled();
+      },
+    );
+  }
+
+  describe("review regressions (#5387)", () => {
+    it("a refused reload keeps A's scroll through the next navigation", async () => {
+      const fetchMock = fetchFragmentPages();
+      const b = await seedFragmentThenB(fetchMock);
+      const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+      document.addEventListener("zfb:before-preparation", (e) => e.preventDefault(), {
+        once: true,
+      });
+      traverseTo("/frag-a#section", { ...b, index: b.index - 1, scrollY: 762, app: 42 });
+      await drainHappyDom();
+      expect(reload).toHaveBeenCalledOnce();
+      expect(history.state.scrollY).toBe(762);
+      const writes = vi.spyOn(history, "replaceState");
+      fetchMock.mockResolvedValueOnce(htmlResponse(pageHtml("C", "C")));
+      await navigate("/review-c");
+      expect(document.title).toBe("C");
+      expect(
+        writes.mock.calls.filter(([state]) => state?.app === 42 && state.scrollY !== 762),
+      ).toEqual([]);
+    });
+
+    for (const stage of ["zfb:before-preparation", "zfb:before-swap"]) {
+      it.each(["raw", "sync"])(`a %s change during ${stage} owns the new UI`, async (mode) => {
+        const b = await seedFragmentThenB(fetchFragmentPages());
+        document.addEventListener(
+          stage,
+          () => {
+            if (mode === "raw") history.pushState({ modal: true }, "", "/frag-b#modal");
+            else syncHistoryEntry("/frag-b#modal", { state: { modal: true } });
+          },
+          { once: true },
+        );
+        traverseTo("/frag-a#section", { ...b, index: b.index - 1 });
+        await drainHappyDom();
+        expect(location.pathname + location.hash).toBe("/frag-b#modal");
+        expect(history.state.modal).toBe(true);
+        expect(document.title).toBe("Frag B");
+        expect(document.querySelector("#b-only")).not.toBeNull();
+      });
+    }
+
+    it("a late veto must precede sharing a fragment destination", async () => {
+      await seedFragmentThenB(fetchFragmentPages());
+      const length = history.length;
+      const { assigned, replaced } = captureLoads();
+      document.addEventListener(
+        "zfb:before-swap",
+        (e) => {
+          (e as Event & { newDocument: Document }).newDocument.head
+            .querySelector('[name="zfb-traversal-recovery"]')!
+            .remove();
+        },
+        { once: true },
+      );
+      await navigate("/frag-a#section");
+      expect(document.title).toBe("Frag B");
+      expect(history.length).toBe(length);
+      expect(location.pathname).toBe("/frag-b");
+      expect(assigned).toEqual([new URL("/frag-a#section", location.href).href]);
+      expect(replaced).toEqual([]);
+    });
+
+    it("a hard winner consumes the early push", async () => {
+      await seedFragmentThenB(fetchFragmentPages());
+      const { assigned, replaced } = captureLoads();
+      let winner: Promise<void> | undefined;
+      document.addEventListener(
+        "zfb:before-swap",
+        () => {
+          document.head.querySelector('[name="zfb-traversal-recovery"]')!.remove();
+          winner = navigate("/review-winner");
+        },
+        { once: true },
+      );
+      await navigate("/frag-a");
+      expect(winner).toBeDefined();
+      await winner;
+      expect(assigned).toEqual([]);
+      expect(replaced).toEqual([new URL("/review-winner", location.href).href]);
+    });
+
+    it("a named body input cannot opt the document in", async () => {
+      // A previous captured document load did not actually leave the page.
+      // Start from a committed, app-owned entry with no pending early push.
+      syncHistoryEntry("/review-base", { replace: true });
+      const html = pageHtml("Unsafe", '<input name="zfb-view-transitions-enabled">').replace(
+        '<meta name="zfb-view-transitions-enabled" content="true">',
+        "",
+      );
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => htmlResponse(html)),
+      );
+      const { assigned } = captureLoads();
+      await navigate("/review-malformed");
+      expect(assigned).toEqual([new URL("/review-malformed", location.href).href]);
+      expect(document.title).not.toBe("Unsafe");
+    });
+
+    it.each(["native", "cancelled", "other target"])(
+      "abort listener starts a %s POST",
+      async (mode) => {
+        await seedFragmentThenB(fetchFragmentPages());
+        const form = document.createElement("form");
+        form.action = "/review-submit";
+        form.method = "post";
+        form.setAttribute("data-zfb-reload", "");
+        if (mode === "other target") form.target = "_blank";
+        document.body.append(form);
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        if (mode === "cancelled")
+          document.addEventListener("submit", (e) => e.preventDefault(), { once: true });
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        document.addEventListener("zfb:before-preparation", (e) => e.preventDefault(), {
+          once: true,
+        });
+        document.addEventListener("zfb:navigation-aborted", () => form.dispatchEvent(event), {
+          once: true,
+        });
+        traverseTo("/frag-a#section", null);
+        await drainHappyDom();
+        expect(event.defaultPrevented).toBe(mode === "cancelled");
+        expect(reload).toHaveBeenCalledTimes(mode === "native" ? 0 : 1);
+      },
+    );
+
+    it.each(["push", "replace"] as const)(
+      "a queued fallback-none %s from the abort listener wins over prevented Back (#5387)",
+      async (mode) => {
+        const fetchMock = fetchFragmentPages();
+        await seedFragmentThenB(fetchMock);
+        fetchMock.mockClear();
+        const fallback = document.createElement("meta");
+        fallback.name = "zfb-view-transitions-fallback";
+        fallback.content = "none";
+        document.head.appendChild(fallback);
+        const url = new URL("/winner", location.href).href;
+        const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() =>
+          navigate("/winner", { history: mode }),
+        );
+        expect(assigned).toEqual(mode === "push" ? [url] : []);
+        expect(replaced).toEqual(mode === "replace" ? [url] : []);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["native", "cancelled", "blank"] as const)(
+      "a queued %s POST from the abort listener decides the prevented Back reload (#5387)",
+      async (mode) => {
+        const fetchMock = fetchFragmentPages();
+        await seedFragmentThenB(fetchMock);
+        fetchMock.mockClear();
+        const form = document.createElement("form");
+        form.action = "/winner";
+        form.method = "post";
+        form.setAttribute("data-zfb-reload", "");
+        if (mode === "blank") form.target = "_blank";
+        document.body.append(form);
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        if (mode === "cancelled") {
+          document.addEventListener("submit", (e) => e.preventDefault(), { once: true });
+        }
+        const { assigned, replaced, reload } = await preventedBackWithQueuedWinner(() => {
+          form.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(mode === "cancelled");
+        expect([...assigned, ...replaced]).toEqual([]);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(reload).toHaveBeenCalledTimes(mode === "native" ? 0 : 1);
+      },
+    );
+
+    it.each(["queued-post", "queued-push", "queued-replace"] as const)(
+      "an uncommitted %s keeps indexed Back scroll through the next navigation (#5387)",
+      async (mode) => {
+        const fetchMock = fetchFragmentPages();
+        const b = await seedFragmentThenB(fetchMock);
+        const form = document.createElement("form");
+        form.action = "/winner";
+        form.method = "post";
+        form.setAttribute("data-zfb-reload", "");
+        document.body.append(form);
+        const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+        const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+        const win = () => {
+          if (mode === "queued-post") {
+            form.dispatchEvent(event);
+            return;
+          }
+          document.head.insertAdjacentHTML(
+            "beforeend",
+            '<meta name="zfb-view-transitions-fallback" content="none">',
+          );
+          return navigate("/winner", { history: mode === "queued-push" ? "push" : "replace" });
+        };
+        document.addEventListener("zfb:before-preparation", (e) => e.preventDefault(), {
+          once: true,
+        });
+        let winner: Promise<unknown> | undefined;
+        document.addEventListener(
+          "zfb:navigation-aborted",
+          () => {
+            winner = Promise.resolve().then(win);
+          },
+          { once: true },
+        );
+        traverseTo("/frag-a#section", { ...b, index: b.index - 1, scrollY: 762, app: 42 });
+        const { assigned, replaced } = captureLoads();
+        await drainHappyDom();
+        expect(winner).toBeDefined();
+        await winner;
+        expect(reload).not.toHaveBeenCalled();
+        expect(history.state.scrollY).toBe(762);
+        expect(document.title).toBe("Frag B");
+        document.head.querySelector('[name="zfb-view-transitions-fallback"]')?.remove();
+        const writes = vi.spyOn(history, "replaceState");
+        fetchMock.mockResolvedValueOnce(htmlResponse(pageHtml("C", "C")));
+        await navigate("/review-c");
+        expect(document.title).toBe("C");
+        expect(
+          writes.mock.calls.filter(([state]) => state?.app === 42 && state.scrollY !== 762),
+        ).toEqual([]);
+        const winnerUrl = new URL("/winner", location.href).href;
+        expect(assigned).toEqual(mode === "queued-push" ? [winnerUrl] : []);
+        expect(replaced).toEqual(mode === "queued-replace" ? [winnerUrl] : []);
+      },
+    );
+  });
 
   it("Back from a soft-navigated page to a browser-created A#fragment entry restores A", async () => {
     const fetchMock = fetchFragmentPages();

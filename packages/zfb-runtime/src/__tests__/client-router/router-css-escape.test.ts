@@ -26,6 +26,10 @@ function enableRouter() {
   meta.setAttribute("name", "zfb-view-transitions-enabled");
   meta.setAttribute("content", "true");
   document.head.appendChild(meta);
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    '<meta name="zfb-traversal-recovery" content="guaranteed">',
+  );
 }
 
 enableRouter();
@@ -44,7 +48,7 @@ it("preloads without throwing when stylesheet persist id and href need CSS escap
     if (u.endsWith("/styled")) {
       return new Response(
         `<!doctype html><html><head>
-          <meta name="zfb-view-transitions-enabled" content="true">
+          <meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true">
           <title>Styled</title>
           <link rel="stylesheet" data-zfb-transition-persist='${persistId}' href='${href}'>
         </head><body>

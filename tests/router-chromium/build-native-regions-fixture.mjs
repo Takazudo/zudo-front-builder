@@ -25,7 +25,7 @@ export function buildNativeRegions({ Island, react, renderToString, fixture }) {
       join(fixture, `real-islands-region-${name}.html`),
       `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Regions ${name}</title>
-<meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
+<meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content=""><meta name="zfb-view-transitions-fallback" content="animate">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/native-regions.css">
 <script type="importmap">{"imports":{"@takazudo/zfb/runtime":"/zfb-dist/runtime.js"}}</script>

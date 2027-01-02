@@ -35,6 +35,10 @@ function enableTransitions(): void {
   meta.setAttribute("name", "zfb-view-transitions-enabled");
   meta.setAttribute("content", "true");
   document.head.appendChild(meta);
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    '<meta name="zfb-traversal-recovery" content="guaranteed">',
+  );
 }
 enableTransitions();
 
@@ -100,7 +104,7 @@ function htmlResponse(body: string): Response {
 }
 function pageHtml(content: string): string {
   return `<!doctype html><html><head>
-    <meta name="zfb-view-transitions-enabled" content="true">
+    <meta name="zfb-traversal-recovery" content="guaranteed"><meta name="zfb-view-transitions-enabled" content="true">
     <title>${content}</title>
   </head><body><main>${content}</main></body></html>`;
 }
